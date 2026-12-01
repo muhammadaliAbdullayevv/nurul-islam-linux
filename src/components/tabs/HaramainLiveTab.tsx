@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Hls from 'hls.js';
+import type HlsType from 'hls.js';
 import {
   Clock,
   Columns2,
@@ -390,7 +390,7 @@ const StreamPlayerCard: React.FC<StreamPlayerCardProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const hlsRef = useRef<Hls | null>(null);
+  const hlsRef = useRef<HlsType | null>(null);
 
   const [sourceMode, setSourceMode] = useState<StreamSourceMode>('primary');
   const [status, setStatus] = useState<PlayerStatus>('loading');
@@ -606,82 +606,96 @@ const StreamPlayerCard: React.FC<StreamPlayerCardProps> = ({
       }
     }, 14_000);
 
-    if (Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        capLevelToPlayerSize: false,
-        startLevel: -1,
-        abrEwmaDefaultEstimate: 8_000_000,
-        backBufferLength: 30,
-        maxBufferLength: 60,
-        maxMaxBufferLength: 120,
-        liveSyncDurationCount: 3,
-        liveMaxLatencyDurationCount: 6,
-        fragLoadingTimeOut: 18000,
-        fragLoadingMaxRetry: 6,
-        manifestLoadingTimeOut: 12000,
-        manifestLoadingMaxRetry: 4,
-      });
-      hlsRef.current = hls;
+    const setupStream = async () => {
+      try {
+        const { default: Hls } = await import('hls.js');
+        if (cancelled) return;
 
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        // Lock immediately to the highest resolution / bitrate HD stream level
-        if (Array.isArray(hls.levels) && hls.levels.length > 0) {
-          let bestIdx = hls.levels.length - 1;
-          let bestScore = -1;
-          hls.levels.forEach((lvl, idx) => {
-            const score = (lvl.height || 0) * 1_000_000 + (lvl.bitrate || 0);
-            if (score >= bestScore) {
-              bestScore = score;
-              bestIdx = idx;
+        if (Hls.isSupported()) {
+          const hls = new Hls({
+            enableWorker: true,
+            lowLatencyMode: false,
+            capLevelToPlayerSize: false,
+            startLevel: -1,
+            abrEwmaDefaultEstimate: 8_000_000,
+            backBufferLength: 30,
+            maxBufferLength: 60,
+            maxMaxBufferLength: 120,
+            liveSyncDurationCount: 3,
+            liveMaxLatencyDurationCount: 6,
+            fragLoadingTimeOut: 18000,
+            fragLoadingMaxRetry: 6,
+            manifestLoadingTimeOut: 12000,
+            manifestLoadingMaxRetry: 4,
+          });
+          hlsRef.current = hls;
+
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            // Lock immediately to the highest resolution / bitrate HD stream level
+            if (Array.isArray(hls.levels) && hls.levels.length > 0) {
+              let bestIdx = hls.levels.length - 1;
+              let bestScore = -1;
+              hls.levels.forEach((lvl, idx) => {
+                const score = (lvl.height || 0) * 1_000_000 + (lvl.bitrate || 0);
+                if (score >= bestScore) {
+                  bestScore = score;
+                  bestIdx = idx;
+                }
+              });
+              hls.currentLevel = bestIdx;
+              hls.loadLevel = bestIdx;
+              hls.nextLevel = bestIdx;
+              const topLvl = hls.levels[bestIdx];
+              if (topLvl?.height) {
+                setResolutionLabel(topLvl.height >= 700 ? `${topLvl.height}p HD` : `${topLvl.height}p`);
+              }
+            }
+            void startPlayback();
+          });
+
+          hls.on(Hls.Events.LEVEL_SWITCHED, (_e, data) => {
+            const lvl = hls.levels[data.level];
+            if (lvl?.height) {
+              setResolutionLabel(lvl.height >= 700 ? `${lvl.height}p HD` : `${lvl.height}p`);
             }
           });
-          hls.currentLevel = bestIdx;
-          hls.loadLevel = bestIdx;
-          hls.nextLevel = bestIdx;
-          const topLvl = hls.levels[bestIdx];
-          if (topLvl?.height) {
-            setResolutionLabel(topLvl.height >= 700 ? `${topLvl.height}p HD` : `${topLvl.height}p`);
-          }
+
+          let mediaRecoveryAttempts = 0;
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (cancelled || !data.fatal) return;
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR && mediaRecoveryAttempts < 3) {
+              mediaRecoveryAttempts += 1;
+              hls.startLoad();
+              return;
+            }
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveryAttempts < 3) {
+              mediaRecoveryAttempts += 1;
+              hls.recoverMediaError();
+              return;
+            }
+            hls.destroy();
+            hlsRef.current = null;
+            triggerFailover();
+          });
+
+          hls.loadSource(streamUrl);
+          hls.attachMedia(video);
+          return;
         }
+      } catch {
+        if (cancelled) return;
+      }
+
+      if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = streamUrl;
+        video.load();
         void startPlayback();
-      });
+      } else {
+        setSourceMode('youtube');
+      }
+    };
 
-      hls.on(Hls.Events.LEVEL_SWITCHED, (_e, data) => {
-        const lvl = hls.levels[data.level];
-        if (lvl?.height) {
-          setResolutionLabel(lvl.height >= 700 ? `${lvl.height}p HD` : `${lvl.height}p`);
-        }
-      });
-
-      let mediaRecoveryAttempts = 0;
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (cancelled || !data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && mediaRecoveryAttempts < 3) {
-          mediaRecoveryAttempts += 1;
-          hls.startLoad();
-          return;
-        }
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveryAttempts < 3) {
-          mediaRecoveryAttempts += 1;
-          hls.recoverMediaError();
-          return;
-        }
-        hls.destroy();
-        hlsRef.current = null;
-        triggerFailover();
-      });
-
-      hls.loadSource(streamUrl);
-      hls.attachMedia(video);
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = streamUrl;
-      video.load();
-      void startPlayback();
-    } else {
-      setSourceMode('youtube');
-    }
+    void setupStream();
 
     return () => {
       cancelled = true;

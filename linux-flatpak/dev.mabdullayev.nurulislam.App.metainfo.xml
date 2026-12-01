@@ -58,6 +58,11 @@
   </provides>
 
   <releases>
+    <release version="1.8.91" date="2026-12-02">
+      <description>
+        <p>Performance upgrade: reduced cold startup JS bundle size by 68% by lazy-loading secondary/core navigation tabs and CitySelectorModal, splitting UI locales into on-demand chunks with instant startup preloading, offloading Wisdom and Quiz datasets to Workbox-cached JSON files, and dynamically loading hls.js only during live video playback.</p>
+      </description>
+    </release>
     <release version="1.8.90" date="2026-12-02">
       <description>
         <p>Renamed Yodlash Ustazi to Yodlash Ustozi, added 5 selectable acoustic Tasbeh bead tap sounds, connected the Settings rating prompt directly to Google Play Store ratings, and cached upcoming Quran Ayahs locally and in memory for smooth gapless transitions.</p>

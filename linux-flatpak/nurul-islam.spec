@@ -1,5 +1,5 @@
 Name:           nurul-islam
-Version:        1.8.90
+Version:        1.8.91
 Release:        1%{?dist}
 Summary:        Holy Quran, Prayer Times, Tajweed & Hanafi Fiqh Companion
 License:        MIT
@@ -49,6 +49,8 @@ cp -r www/* %{buildroot}%{_datadir}/nurulislam/www/
 %{_datadir}/nurulislam/
 
 %changelog
+* Wed Dec 02 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.91-1
+- Performance upgrade: reduce initial startup JS bundle from 787K to 253K by lazy-loading secondary/core tabs and CitySelectorModal, splitting UI locales into dynamic chunks with startup preloading, moving Wisdom and Quiz datasets to cached JSON files, and dynamically loading hls.js on demand
 * Wed Dec 02 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.90-1
 - Rename Yodlash Ustazi to Yodlash Ustozi, add 5 acoustic Tasbeh bead sound presets with persistent selection, connect Settings Rating directly to Google Play Store + In-App Review fallback, and cache next Quran Ayah locally/in-memory for seamless Ayah transitions
 * Tue Dec 01 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.89-1

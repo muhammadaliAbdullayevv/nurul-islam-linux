@@ -20,7 +20,7 @@ export default defineConfig(() => {
           theme_color: '#064e3b',
           background_color: '#020617',
           display: 'standalone',
-          orientation: 'portrait',
+          orientation: 'any',
           start_url: '/',
           scope: '/',
           icons: [
@@ -134,6 +134,11 @@ export default defineConfig(() => {
                 name: 'vendor-capacitor',
                 test: /[\\/]node_modules[\\/]@capacitor[\\/]/,
                 priority: 12,
+              },
+              {
+                name: 'vendor-hls',
+                test: /[\\/]node_modules[\\/]hls\.js[\\/]/,
+                priority: 11,
               },
             ],
           },

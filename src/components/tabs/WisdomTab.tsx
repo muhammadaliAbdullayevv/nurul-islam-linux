@@ -22,13 +22,15 @@ import {
   LocalizedScholar,
   LocalizedWisdomEntry,
   ScholarId,
-  WISDOM_ENTRIES,
   WISDOM_SCHOLARS,
   WISDOM_TOPICS,
+  WisdomEntryRaw,
   WisdomTopicId,
-  getDailyWisdomEntry,
+  getCachedWisdomEntries,
+  getDailyWisdomEntryFromList,
   getLocalizedScholar,
   getLocalizedWisdomEntry,
+  loadWisdomEntries,
   pickLocalized,
 } from '../../data/wisdomData';
 import {
@@ -323,6 +325,20 @@ export const WisdomTab: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [rawEntries, setRawEntries] = useState<WisdomEntryRaw[]>(() => getCachedWisdomEntries() || []);
+
+  useEffect(() => {
+    if (rawEntries.length > 0) return;
+    let active = true;
+    void loadWisdomEntries()
+      .then((entries) => {
+        if (active) setRawEntries(entries);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [rawEntries.length]);
 
   const scholars = useMemo(
     () => WISDOM_SCHOLARS.map((s) => getLocalizedScholar(s, language)),
@@ -336,16 +352,16 @@ export const WisdomTab: React.FC = () => {
   }, [scholars]);
 
   const allEntries = useMemo(
-    () => WISDOM_ENTRIES.map((e) => getLocalizedWisdomEntry(e, language)),
-    [language]
+    () => rawEntries.map((e) => getLocalizedWisdomEntry(e, language)),
+    [language, rawEntries]
   );
 
   const dailyEntry = useMemo(() => {
-    const raw = getDailyWisdomEntry();
-    return getLocalizedWisdomEntry(raw, language);
-  }, [language]);
+    const raw = getDailyWisdomEntryFromList(rawEntries);
+    return raw ? getLocalizedWisdomEntry(raw, language) : null;
+  }, [language, rawEntries]);
 
-  const dailyScholar = scholarMap.get(dailyEntry.scholarId) || scholars[0];
+  const dailyScholar = dailyEntry ? scholarMap.get(dailyEntry.scholarId) || scholars[0] : scholars[0];
   const selectedScholar = selectedScholarId ? scholarMap.get(selectedScholarId) || null : null;
 
   // Support Android back button when inside a scholar detail view
@@ -754,6 +770,7 @@ export const WisdomTab: React.FC = () => {
   return (
     <div className="space-y-3 pb-6">
       {/* Compact Daily Hikmat Banner Only */}
+      {dailyEntry && (
       <section
         className={`rounded-2xl p-3 space-y-2 border ${
           isDay
@@ -809,6 +826,7 @@ export const WisdomTab: React.FC = () => {
           </div>
         </div>
       </section>
+      )}
 
       {/* Primary View Switcher */}
       <div
@@ -853,7 +871,7 @@ export const WisdomTab: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {scholars.map((sch) => {
             const acc = ACCENT_STYLES[sch.accent];
-            const count = WISDOM_ENTRIES.filter((e) => e.scholarId === sch.id).length;
+            const count = rawEntries.filter((e) => e.scholarId === sch.id).length;
             return (
               <button
                 key={sch.id}

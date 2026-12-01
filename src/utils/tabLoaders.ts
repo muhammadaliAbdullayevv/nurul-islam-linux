@@ -10,6 +10,13 @@ import { Capacitor } from '@capacitor/core';
  */
 
 export const tabLoaders = {
+  quran: () => import('../components/tabs/QuranTab').then((m) => ({ default: m.QuranTab })),
+  prayer: () => import('../components/tabs/PrayerTab').then((m) => ({ default: m.PrayerTab })),
+  qibla: () => import('../components/tabs/QiblaTab').then((m) => ({ default: m.QiblaTab })),
+  tasbih: () => import('../components/tabs/TasbihTab').then((m) => ({ default: m.TasbihTab })),
+  azkar: () => import('../components/tabs/AzkarTab').then((m) => ({ default: m.AzkarTab })),
+  names: () => import('../components/tabs/NamesTab').then((m) => ({ default: m.NamesTab })),
+  profile: () => import('../components/tabs/ProfileTab').then((m) => ({ default: m.ProfileTab })),
   zakat: () => import('../components/tabs/ZakatTab').then((m) => ({ default: m.ZakatTab })),
   qazo: () => import('../components/tabs/QazoTab').then((m) => ({ default: m.QazoTab })),
   ramadan: () => import('../components/tabs/RamadanTab').then((m) => ({ default: m.RamadanTab })),
@@ -31,11 +38,19 @@ export const tabLoaders = {
 
 export const modalLoaders = {
   onboarding: () => import('../components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })),
+  city: () => import('../components/CitySelectorModal').then((m) => ({ default: m.CitySelectorModal })),
 } as const;
 
 export type LazyTabKey = keyof typeof tabLoaders;
 
 const ALL_LAZY_TAB_KEYS: LazyTabKey[] = [
+  'quran',
+  'prayer',
+  'azkar',
+  'tasbih',
+  'qibla',
+  'names',
+  'profile',
   'haramain',
   'library',
   'radio',
@@ -101,15 +116,19 @@ export function prefetchTab(rawTabId: string): void {
   });
 }
 
-/** No-op retained for callers now that CitySelectorModal is statically bundled (0ms open). */
+/** Prefetch CitySelectorModal chunk silently on idle or before opening. */
 export function prefetchCityModal(): void {
-  // CitySelectorModal is statically imported in App.tsx for instant 0ms launch.
+  if (prefetchedKeys.has('__city_modal__')) return;
+  prefetchedKeys.add('__city_modal__');
+  modalLoaders.city().catch(() => {
+    prefetchedKeys.delete('__city_modal__');
+  });
 }
 
 /**
- * Warms all secondary tab chunks in small non-blocking waves right after first paint.
- * On native Android APK & Linux Desktop (all assets are local on disk), every tab is
- * warmed within ~600ms so switching anywhere in the app is 100% instant with zero spinner.
+ * Warms secondary & navigation tab chunks in small non-blocking waves right after first paint.
+ * On native Android & Linux Desktop (all assets are local on disk), chunks are warmed
+ * right after paint so switching anywhere in the app stays instant.
  */
 export function scheduleIdleTabPrefetch(): () => void {
   if (typeof window === 'undefined') return () => {};
@@ -122,8 +141,13 @@ export function scheduleIdleTabPrefetch(): () => void {
   const timers: number[] = [];
 
   const batchSize = localApp ? 4 : 3;
-  const baseDelayMs = localApp ? 120 : 600;
-  const stepDelayMs = localApp ? 140 : 550;
+  const baseDelayMs = localApp ? 80 : 450;
+  const stepDelayMs = localApp ? 110 : 450;
+
+  const scheduleWarmCity = window.setTimeout(() => {
+    if (!cancelled) prefetchCityModal();
+  }, baseDelayMs);
+  timers.push(scheduleWarmCity);
 
   for (let i = 0; i < ALL_LAZY_TAB_KEYS.length; i += batchSize) {
     const batch = ALL_LAZY_TAB_KEYS.slice(i, i + batchSize);

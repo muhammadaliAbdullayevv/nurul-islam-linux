@@ -27,7 +27,8 @@ import {
   QUIZ_DECKS,
   QuizDeckId,
   TOTAL_KNOWLEDGE_QUESTIONS,
-  getLocalizedKnowledgeQuestions,
+  getCachedKnowledgeQuestions,
+  loadKnowledgeQuestions,
 } from '../../data/knowledgeQuiz';
 import {
   ACTIVITY_UPDATED_EVENT,
@@ -308,7 +309,21 @@ export const QuizTab: React.FC = () => {
     return new Set(loadUserActivity().missedKnowledgeIds);
   }, [activityTick]);
 
-  const allQuestions = useMemo(() => getLocalizedKnowledgeQuestions(language), [language]);
+  const [allQuestions, setAllQuestions] = useState<LocalizedQuizQuestion[]>(() =>
+    getCachedKnowledgeQuestions(language)
+  );
+
+  useEffect(() => {
+    let active = true;
+    void loadKnowledgeQuestions(language)
+      .then((list) => {
+        if (active) setAllQuestions(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [language]);
 
   const deckStats = useMemo(() => {
     const map: Record<QuizDeckId, { total: number; mastered: number }> = {

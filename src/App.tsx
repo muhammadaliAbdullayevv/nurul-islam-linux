@@ -6,14 +6,7 @@ import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { LanguageProvider, LANGUAGE_OPTIONS, useLanguage } from './contexts/LanguageContext';
 import { HomeTab } from './components/tabs/HomeTab';
-import { QuranTab } from './components/tabs/QuranTab';
-import { PrayerTab } from './components/tabs/PrayerTab';
-import { QiblaTab } from './components/tabs/QiblaTab';
-import { TasbihTab } from './components/tabs/TasbihTab';
-import { AzkarTab, type HubSection } from './components/tabs/AzkarTab';
-import { NamesTab } from './components/tabs/NamesTab';
-import { ProfileTab } from './components/tabs/ProfileTab';
-import { CitySelectorModal } from './components/CitySelectorModal';
+import type { HubSection } from './components/tabs/AzkarTab';
 import { QuranMiniPlayer } from './components/QuranMiniPlayer';
 import { RadioMiniPlayer } from './components/RadioMiniPlayer';
 import { QuranRadioState, quranRadioPlayer } from './utils/quranRadioPlayer';
@@ -98,6 +91,13 @@ import {
 } from './utils/progressSync';
 import { modalLoaders, scheduleIdleTabPrefetch, tabLoaders } from './utils/tabLoaders';
 
+const QuranTab = lazy(tabLoaders.quran);
+const PrayerTab = lazy(tabLoaders.prayer);
+const QiblaTab = lazy(tabLoaders.qibla);
+const TasbihTab = lazy(tabLoaders.tasbih);
+const AzkarTab = lazy(tabLoaders.azkar);
+const NamesTab = lazy(tabLoaders.names);
+const ProfileTab = lazy(tabLoaders.profile);
 const ZakatTab = lazy(tabLoaders.zakat);
 const QazoTab = lazy(tabLoaders.qazo);
 const RamadanTab = lazy(tabLoaders.ramadan);
@@ -116,6 +116,7 @@ const LibraryTab = lazy(tabLoaders.library);
 const RadioTab = lazy(tabLoaders.radio);
 const HaramainLiveTab = lazy(tabLoaders.haramain);
 const OnboardingModal = lazy(modalLoaders.onboarding);
+const CitySelectorModal = lazy(modalLoaders.city);
 
 /**
  * Only reveals a subtle spinner if a secondary remote Web chunk takes >240ms.
@@ -1582,56 +1583,56 @@ function AppContent() {
                 : undefined
             }
           >
-            {activeTab === 'quran' && (
-              <QuranTab
-                initialSurahNumber={selectedSurahNumber}
-                initialAyahNumber={selectedAyahNumber}
-                backButtonLabel={surahReturnTab ? t.backLabel : undefined}
-                onCloseSurahDetail={handleCloseSurahDetail}
-                onSurahDetailActiveChange={setIsReadingSurah}
-                selectedTranslation={selectedTranslation}
-                onChangeTranslation={setSelectedTranslation}
-                bookmarks={bookmarks}
-                onToggleBookmark={handleToggleBookmark}
-              />
-            )}
-
-            {activeTab === 'prayer' && (
-              <PrayerTab
-                currentCity={currentCity}
-                onSelectCity={setCurrentCity}
-                calcMethod={calcMethod}
-                onChangeCalcMethod={setCalcMethod}
-                asrMethod={asrMethod}
-                onDetectGPS={handleDetectGPS}
-                onOpenCitySelector={() => setIsCityModalOpen(true)}
-                alertPrefs={alertPrefs}
-                onChangeAlertPrefs={setAlertPrefs}
-              />
-            )}
-
-            {activeTab === 'qibla' && (
-              <QiblaTab
-                currentCity={currentCity}
-                onOpenCitySelector={() => setIsCityModalOpen(true)}
-              />
-            )}
-
-            {activeTab === 'tasbih' && <TasbihTab />}
-
-            {activeTab === 'azkar' && (
-              <AzkarTab
-                onOpenSurah={handleOpenSurah}
-                onNavigateTab={navigateToTab}
-                initialSection={azkarInitialSection}
-              />
-            )}
-
-            {activeTab === 'names' && (
-              <NamesTab initialMode={namesInitialMode} />
-            )}
-
             <Suspense fallback={<DelayedTabFallback />}>
+              {activeTab === 'quran' && (
+                <QuranTab
+                  initialSurahNumber={selectedSurahNumber}
+                  initialAyahNumber={selectedAyahNumber}
+                  backButtonLabel={surahReturnTab ? t.backLabel : undefined}
+                  onCloseSurahDetail={handleCloseSurahDetail}
+                  onSurahDetailActiveChange={setIsReadingSurah}
+                  selectedTranslation={selectedTranslation}
+                  onChangeTranslation={setSelectedTranslation}
+                  bookmarks={bookmarks}
+                  onToggleBookmark={handleToggleBookmark}
+                />
+              )}
+
+              {activeTab === 'prayer' && (
+                <PrayerTab
+                  currentCity={currentCity}
+                  onSelectCity={setCurrentCity}
+                  calcMethod={calcMethod}
+                  onChangeCalcMethod={setCalcMethod}
+                  asrMethod={asrMethod}
+                  onDetectGPS={handleDetectGPS}
+                  onOpenCitySelector={() => setIsCityModalOpen(true)}
+                  alertPrefs={alertPrefs}
+                  onChangeAlertPrefs={setAlertPrefs}
+                />
+              )}
+
+              {activeTab === 'qibla' && (
+                <QiblaTab
+                  currentCity={currentCity}
+                  onOpenCitySelector={() => setIsCityModalOpen(true)}
+                />
+              )}
+
+              {activeTab === 'tasbih' && <TasbihTab />}
+
+              {activeTab === 'azkar' && (
+                <AzkarTab
+                  onOpenSurah={handleOpenSurah}
+                  onNavigateTab={navigateToTab}
+                  initialSection={azkarInitialSection}
+                />
+              )}
+
+              {activeTab === 'names' && (
+                <NamesTab initialMode={namesInitialMode} />
+              )}
+
               {activeTab === 'ramadan' && (
                 <RamadanTab
                   currentCity={currentCity}
@@ -1703,31 +1704,33 @@ function AppContent() {
         )}
 
         {activeTab === 'profile' && (
-          <ProfileTab
-            currentCity={currentCity}
-            onOpenCitySelector={() => setIsCityModalOpen(true)}
-            onDetectGPS={handleDetectGPS}
-            calcMethod={calcMethod}
-            onChangeCalcMethod={setCalcMethod}
-            selectedTranslation={selectedTranslation}
-            onChangeTranslation={setSelectedTranslation}
-            onSelectLanguage={handleSelectLanguage}
-            alertPrefs={alertPrefs}
-            onChangeAlertPrefs={setAlertPrefs}
-            todayFajrTime={prayerTimes.fajr}
-            updateRelease={updateRelease}
-            updateStatus={updateStatus}
-            updateProgress={updateProgress}
-            onCheckUpdate={() => handleCheckUpdate(false)}
-            onStartUpdate={handleStartUpdate}
-            bookmarks={bookmarks}
-            onRemoveBookmark={handleRemoveBookmark}
-            onClearBookmarks={handleClearBookmarks}
-            onResetPreferences={handleResetPreferences}
-            onOpenSurah={handleOpenSurah}
-            onNavigateTab={navigateToTab}
-            onOpenNamesQuiz={() => navigateToTab('names:quiz')}
-          />
+          <Suspense fallback={<DelayedTabFallback />}>
+            <ProfileTab
+              currentCity={currentCity}
+              onOpenCitySelector={() => setIsCityModalOpen(true)}
+              onDetectGPS={handleDetectGPS}
+              calcMethod={calcMethod}
+              onChangeCalcMethod={setCalcMethod}
+              selectedTranslation={selectedTranslation}
+              onChangeTranslation={setSelectedTranslation}
+              onSelectLanguage={handleSelectLanguage}
+              alertPrefs={alertPrefs}
+              onChangeAlertPrefs={setAlertPrefs}
+              todayFajrTime={prayerTimes.fajr}
+              updateRelease={updateRelease}
+              updateStatus={updateStatus}
+              updateProgress={updateProgress}
+              onCheckUpdate={() => handleCheckUpdate(false)}
+              onStartUpdate={handleStartUpdate}
+              bookmarks={bookmarks}
+              onRemoveBookmark={handleRemoveBookmark}
+              onClearBookmarks={handleClearBookmarks}
+              onResetPreferences={handleResetPreferences}
+              onOpenSurah={handleOpenSurah}
+              onNavigateTab={navigateToTab}
+              onOpenNamesQuiz={() => navigateToTab('names:quiz')}
+            />
+          </Suspense>
         )}
         </AppErrorBoundary>
       </AndroidShell>
@@ -1757,15 +1760,17 @@ function AppContent() {
         </Suspense>
       )}
 
-      {/* City Selector Modal (statically bundled for instant 0ms open) */}
+      {/* City Selector Modal (lazy-loaded & background-warmed) */}
       {isCityModalOpen && (
-        <CitySelectorModal
-          isOpen={isCityModalOpen}
-          onClose={() => setIsCityModalOpen(false)}
-          currentCity={currentCity}
-          onSelectCity={handleSelectCity}
-          onDetectGPS={handleDetectGPS}
-        />
+        <Suspense fallback={null}>
+          <CitySelectorModal
+            isOpen={isCityModalOpen}
+            onClose={() => setIsCityModalOpen(false)}
+            currentCity={currentCity}
+            onSelectCity={handleSelectCity}
+            onDetectGPS={handleDetectGPS}
+          />
+        </Suspense>
       )}
 
       {/* Device Soft-Block / Access Suspension Overlay (Controlled Per-Device from Owner Panel) */}

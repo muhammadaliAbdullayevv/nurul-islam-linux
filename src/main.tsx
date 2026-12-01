@@ -3,6 +3,8 @@ import { Capacitor } from '@capacitor/core';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { preloadLanguageDictionary } from './contexts/LanguageContext';
+import { AppLanguage } from './types';
 import { installGlobalErrorMonitor } from './utils/remoteAppConfig';
 import './index.css';
 
@@ -44,8 +46,24 @@ if (Capacitor.isNativePlatform()) {
   });
 }
 
-createRoot(document.getElementById('root')!).render(
-  <AppErrorBoundary scope="root">
-    <App />
-  </AppErrorBoundary>
-);
+async function bootstrapApp() {
+  try {
+    const saved = localStorage.getItem('nq_language');
+    if (saved === 'uz_cyr' || saved === 'en' || saved === 'ru') {
+      await Promise.race([
+        preloadLanguageDictionary(saved as AppLanguage),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+      ]);
+    }
+  } catch {
+    // Fallback to synchronous uz_lat bundle cleanly
+  }
+
+  createRoot(document.getElementById('root')!).render(
+    <AppErrorBoundary scope="root">
+      <App />
+    </AppErrorBoundary>
+  );
+}
+
+void bootstrapApp();
