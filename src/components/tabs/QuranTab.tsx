@@ -2224,8 +2224,8 @@ export const QuranTab: React.FC<QuranTabProps> = ({
     }
   }, []);
 
-  // Build balanced, screen-fitting Mushaf Book Pages for the active Surah
-  // (scaled dynamically by arabicFontSize so every page fits cleanly inside the frame without slicing bottom lines in half)
+  // Build Authentic Madinah Mushaf Pages (Option 1):
+  // Group Ayahs strictly by their real Madinah Mushaf page number (1..604) — never splitting an Ayah in half.
   const mushafBookPages = React.useMemo(() => {
     if (!activeSurahData || activeSurahData.ayahs.length === 0) return [];
     const pages: Array<{
@@ -2236,52 +2236,39 @@ export const QuranTab: React.FC<QuranTabProps> = ({
       isFirstPage: boolean;
     }> = [];
 
-    const fontScale = Math.pow(DEFAULT_ARABIC_FONT_SIZE / Math.max(20, arabicFontSize), 1.42);
-    const maxWordsNormalLeaf = Math.max(16, Math.min(64, Math.round(45 * fontScale)));
-    const maxWordsFirstLeaf = activeSurahData.bismillahPre
-      ? Math.max(14, Math.round(maxWordsNormalLeaf * 0.84))
-      : maxWordsNormalLeaf;
-
-    let currentBucket: Ayah[] = [];
-    let currentWords = 0;
+    let currentAyahs: Ayah[] = [];
     let currentMushafPage = activeSurahData.ayahs[0]?.page || activeSurahData.page || 1;
     let currentJuz = activeSurahData.ayahs[0]?.juz || activeSurahData.juz || 1;
 
-    const flushBucket = () => {
-      if (currentBucket.length === 0) return;
+    const flushPage = () => {
+      if (currentAyahs.length === 0) return;
       pages.push({
         pageIndex: pages.length,
         mushafPage: currentMushafPage,
         juz: currentJuz,
-        ayahs: currentBucket,
+        ayahs: currentAyahs,
         isFirstPage: pages.length === 0,
       });
-      currentBucket = [];
-      currentWords = 0;
+      currentAyahs = [];
     };
 
     for (const ayah of activeSurahData.ayahs) {
-      const ayahWordsCount = getAyahWordsList(ayah).length;
       const ayahMushafPage = ayah.page || currentMushafPage;
       const ayahJuz = ayah.juz || currentJuz;
-      const leafBudget = pages.length === 0 ? maxWordsFirstLeaf : maxWordsNormalLeaf;
 
-      const exceededLeafWords =
-        currentBucket.length > 0 && currentWords + ayahWordsCount > leafBudget;
-
-      if (exceededLeafWords) {
-        flushBucket();
+      if (currentAyahs.length > 0 && ayah.page && ayah.page !== currentMushafPage) {
+        flushPage();
       }
-      if (currentBucket.length === 0) {
+      if (currentAyahs.length === 0) {
         currentMushafPage = ayahMushafPage;
         currentJuz = ayahJuz;
       }
-      currentBucket.push(ayah);
-      currentWords += ayahWordsCount;
+      currentAyahs.push(ayah);
     }
-    flushBucket();
+
+    flushPage();
     return pages;
-  }, [activeSurahData, arabicFontSize]);
+  }, [activeSurahData]);
 
   const exitMushafBookModeToTranslation = useCallback(() => {
     const resumeAyah =
@@ -3177,16 +3164,17 @@ export const QuranTab: React.FC<QuranTabProps> = ({
                     </button>
                   </div>
 
-                  {/* Full-Width Mushaf Page Body (No nested double border box, maximum width for Quran text) */}
+                  {/* Full-Width Mushaf Page Body (Smooth scroll if Aa font is enlarged, authentic symmetrical Mushaf justification) */}
                   <div
                     ref={bookPageScrollRef}
-                    className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 py-2.5 flex flex-col justify-between ${
+                    className={`flex-1 min-h-0 overflow-y-auto no-scrollbar px-3.5 py-3 flex flex-col ${
                       isDay ? 'bg-[#fdfaf2]' : 'bg-[#081f18]'
                     }`}
                   >
+                    <div className="w-full max-w-[540px] mx-auto my-auto flex flex-col">
                       {/* Opening Bismillah on Page 1 (Without duplicate Arabic Surah box) */}
                       {curLeaf.isFirstPage && activeSurahData.bismillahPre && (
-                        <div className="mb-2 pb-1.5 border-b border-dashed border-[#dfc588]/70 text-center">
+                        <div className="mb-2.5 pb-1.5 border-b border-dashed border-[#dfc588]/70 text-center shrink-0">
                           <p
                             style={{
                               fontSize: `${Math.max(20, Math.round(arabicFontSize * 0.88))}px`,
@@ -3201,15 +3189,16 @@ export const QuranTab: React.FC<QuranTabProps> = ({
                         </div>
                       )}
 
-                      {/* Continuous Flowing RTL Arabic Mushaf Text — Word-Only Highlighting & Uniform Uthmani Spacing */}
+                      {/* Continuous Flowing RTL Arabic Mushaf Text — Authentic Madinah Page, Symmetrical Justified Lines, Word-Only Highlight */}
                       <div
                         dir="rtl"
                         style={{
                           fontSize: `${arabicFontSize}px`,
-                          lineHeight: 2.12,
-                          textAlign: 'right',
+                          lineHeight: 2.15,
+                          textAlign: 'justify',
+                          textAlignLast: 'center',
                         }}
-                        className={`font-arabic font-normal my-auto transition-[font-size] duration-150 ${
+                        className={`font-arabic font-normal transition-[font-size] duration-150 ${
                           isDay ? 'text-slate-900' : 'text-amber-50'
                         }`}
                       >
@@ -3256,7 +3245,7 @@ export const QuranTab: React.FC<QuranTabProps> = ({
                                   </React.Fragment>
                                 );
                               })}
-                              {/* Ornate Mushaf Ayah End Medallion ﴿١﴾ attached cleanly with non-breaking space (uniform gold, word-only highlight) */}
+                              {/* Ornate Mushaf Ayah End Medallion ﴿١﴾ attached cleanly with non-breaking space */}
                               <span
                                 className={`inline whitespace-nowrap text-[0.76em] font-bold select-none ${
                                   isDay ? 'text-[#8b6914]' : 'text-amber-400/85'
@@ -3268,6 +3257,7 @@ export const QuranTab: React.FC<QuranTabProps> = ({
                           );
                         })}
                       </div>
+                    </div>
                   </div>
                 </div>
               </div>

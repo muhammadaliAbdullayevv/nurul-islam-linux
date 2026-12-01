@@ -58,6 +58,11 @@
   </provides>
 
   <releases>
+    <release version="1.8.88" date="2026-12-01">
+      <description>
+        <p>Upgraded Mushaf Book Mode to authentic Madinah Mushaf page boundaries (pages 1–604) without splitting any Ayah, with symmetrical Mushaf line justification and balanced desktop book proportions.</p>
+      </description>
+    </release>
     <release version="1.8.87" date="2026-11-28">
       <description>
         <p>Restored deep Islamic green Surah top header, made Mushaf reader page full-width with dynamic font-scaled pagination so bottom lines are never clipped, attached combining Uthmani waqf marks cleanly above letters, synchronized scroll position when returning from Mushaf Mode to Translation Mode, and added full 4-sided borders to bottom audio players.</p>
