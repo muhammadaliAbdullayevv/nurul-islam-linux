@@ -1,5 +1,4 @@
 import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
-import { Capacitor } from '@capacitor/core';
 import {
   MapPin,
   Bell,
@@ -65,6 +64,7 @@ import { getNextPrayer, getHijriDate, getCityCurrentDate, getLocalizedCityLabel 
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage, formatGregorianDate } from '../../contexts/LanguageContext';
 import { prefetchCityModal, prefetchTab } from '../../utils/tabLoaders';
+import { useDeviceLayout } from '../../utils/deviceLayout';
 
 interface HomeTabProps {
   prayerTimes: PrayerTimes;
@@ -88,7 +88,85 @@ interface HomeFeatureDef {
 }
 
 const HOME_ORDER_STORAGE_KEY = 'nq_home_feature_order_v1';
-const TILES_PER_PAGE = 12;
+
+interface TouchHomeGridConfig {
+  cols: number;
+  tilesPerPage: number;
+  gridClass: string;
+  rowClass: string;
+  isTabletGrid: boolean;
+  isTabletLandscape: boolean;
+}
+
+function getTouchHomeGridConfig(
+  vw: number,
+  vh: number,
+  isTabletViewport: boolean
+): TouchHomeGridConfig {
+  if (isTabletViewport) {
+    if (vw > vh) {
+      // Tablet landscape: compact 7-col (or 6-col narrow) grid fits all 27 features on Page 1
+      return vw >= 960
+        ? {
+            cols: 7,
+            tilesPerPage: 28,
+            gridClass: 'grid-cols-7 gap-2.5',
+            rowClass: 'auto-rows-[minmax(88px,116px)]',
+            isTabletGrid: true,
+            isTabletLandscape: true,
+          }
+        : {
+            cols: 6,
+            tilesPerPage: 30,
+            gridClass: 'grid-cols-6 gap-2',
+            rowClass: 'auto-rows-[minmax(84px,110px)]',
+            isTabletGrid: true,
+            isTabletLandscape: true,
+          };
+    }
+    // Tablet portrait: balanced 5x6 grid shows all features cleanly without giant stretched boxes
+    return {
+      cols: 5,
+      tilesPerPage: 30,
+      gridClass: 'grid-cols-5 gap-2.5',
+      rowClass: 'auto-rows-[minmax(90px,118px)]',
+      isTabletGrid: true,
+      isTabletLandscape: false,
+    };
+  }
+
+  if (vw > vh && vw >= 560 && vh < 520) {
+    return {
+      cols: 6,
+      tilesPerPage: 18,
+      gridClass: 'grid-cols-6 grid-rows-3 gap-1.5',
+      rowClass: '',
+      isTabletGrid: false,
+      isTabletLandscape: false,
+    };
+  }
+
+  if (vw >= 640) {
+    return {
+      cols: 4,
+      tilesPerPage: 16,
+      gridClass: 'grid-cols-4 grid-rows-4 gap-2',
+      rowClass: '',
+      isTabletGrid: false,
+      isTabletLandscape: false,
+    };
+  }
+
+  // Standard phone portrait (3 x 4)
+  return {
+    cols: 3,
+    tilesPerPage: 12,
+    gridClass: 'grid-cols-3 grid-rows-4 gap-1.5',
+    rowClass: '',
+    isTabletGrid: false,
+    isTabletLandscape: false,
+  };
+}
 
 const DEFAULT_FEATURE_ORDER: string[] = [
   // Page 1 (12 core tiles — Quran, Makkah & Madinah Live, Live Radio, Classical Library front-and-center!)
@@ -544,15 +622,37 @@ export const HomeTab: React.FC<HomeTabProps> = ({
     return out;
   }, [allFeaturesMap, featureOrder, remoteConfig.features, deviceDirective.disabledFeatures]);
 
+  const {
+    useWidescreenShell: useWidescreenHome,
+    isTabletViewport,
+    viewportWidth,
+    viewportHeight,
+  } = useDeviceLayout();
+
+  const gridConfig = useMemo(
+    () => getTouchHomeGridConfig(viewportWidth, viewportHeight, isTabletViewport),
+    [viewportWidth, viewportHeight, isTabletViewport]
+  );
+  const tilesPerPage = gridConfig.tilesPerPage;
+
   const featurePages = useMemo(() => {
     const pages: HomeFeatureDef[][] = [];
-    for (let i = 0; i < orderedFeatures.length; i += TILES_PER_PAGE) {
-      pages.push(orderedFeatures.slice(i, i + TILES_PER_PAGE));
+    for (let i = 0; i < orderedFeatures.length; i += tilesPerPage) {
+      pages.push(orderedFeatures.slice(i, i + tilesPerPage));
     }
     return pages.length > 0 ? pages : [[]];
-  }, [orderedFeatures]);
+  }, [orderedFeatures, tilesPerPage]);
 
   const totalPages = featurePages.length;
+
+  useEffect(() => {
+    if (homePage >= totalPages) {
+      const clamped = Math.max(0, totalPages - 1);
+      persistedHomePage = clamped;
+      homePageRef.current = clamped;
+      setHomePage(clamped);
+    }
+  }, [homePage, totalPages]);
 
   const clearPeekTimers = () => {
     for (const id of peekTimersRef.current) {
@@ -587,9 +687,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         const dstIdx = prev.indexOf(targetId);
         if (srcIdx === -1 || dstIdx === -1 || srcIdx === dstIdx) return prev;
         const next = [...prev];
-        // If moving across pages (Page 1 <-> Page 2), swap directly so each page stays 12 tiles
-        const srcPage = Math.floor(srcIdx / TILES_PER_PAGE);
-        const dstPage = Math.floor(dstIdx / TILES_PER_PAGE);
+        // If moving across pages (Page 1 <-> Page 2), swap directly so page sizes stay balanced
+        const srcPage = Math.floor(srcIdx / tilesPerPage);
+        const dstPage = Math.floor(dstIdx / tilesPerPage);
         if (srcPage !== dstPage) {
           next[srcIdx] = targetId;
           next[dstIdx] = sourceId;
@@ -605,19 +705,20 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         return next;
       });
     },
-    []
+    [tilesPerPage]
   );
 
   // Move a feature directly to the other page (Page 1 <-> Page 2)
   const moveFeatureToPage = useCallback(
     (featId: string, targetPage: number) => {
+      if (targetPage < 0 || targetPage >= totalPages) return;
       setFeatureOrder((prev) => {
         const srcIdx = prev.indexOf(featId);
         if (srcIdx === -1) return prev;
-        const currentPage = Math.floor(srcIdx / TILES_PER_PAGE);
+        const currentPage = Math.floor(srcIdx / tilesPerPage);
         if (currentPage === targetPage) return prev;
-        const slotInPage = srcIdx % TILES_PER_PAGE;
-        const dstIdx = Math.min(prev.length - 1, targetPage * TILES_PER_PAGE + slotInPage);
+        const slotInPage = srcIdx % tilesPerPage;
+        const dstIdx = Math.min(prev.length - 1, targetPage * tilesPerPage + slotInPage);
         const next = [...prev];
         const displaced = next[dstIdx];
         next[dstIdx] = featId;
@@ -631,7 +732,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       });
       goToHomePage(targetPage);
     },
-    [goToHomePage]
+    [goToHomePage, tilesPerPage, totalPages]
   );
 
   const clearLongPressTimer = () => {
@@ -751,7 +852,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
 
   // Native gliding swipe-left hand gesture overlay + wide Page 2 peek until the user genuinely opens Page 2 once
   useEffect(() => {
-    if (hasLearnedPage2 || isOnboardingOpen || homePage !== 0 || isReorderMode) {
+    if (totalPages <= 1 || hasLearnedPage2 || isOnboardingOpen || homePage !== 0 || isReorderMode) {
       clearPeekTimers();
       setPeekTrackPct(0);
       setShowSwipeOverlay(false);
@@ -772,7 +873,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
       setPeekTrackPct(0);
       setShowSwipeOverlay(false);
     };
-  }, [hasLearnedPage2, isOnboardingOpen, homePage, isReorderMode]);
+  }, [totalPages, hasLearnedPage2, isOnboardingOpen, homePage, isReorderMode]);
 
   const swipeOverlayCopy =
     language === 'ru'
@@ -852,29 +953,6 @@ export const HomeTab: React.FC<HomeTabProps> = ({
   };
 
   const activeDraggingDef = draggingId ? allFeaturesMap.get(draggingId) || null : null;
-  const isCapacitorNative = Capacitor.isNativePlatform();
-  const isDesktopApp =
-    typeof window !== 'undefined' &&
-    (new URLSearchParams(window.location.search).get('desktop') === '1' ||
-      Boolean((window as Window & { __NQ_LINUX_DESKTOP__?: boolean }).__NQ_LINUX_DESKTOP__));
-  const [isWideViewport, setIsWideViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || isCapacitorNative) return;
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const onChange = (e: MediaQueryListEvent) => setIsWideViewport(e.matches);
-    setIsWideViewport(mq.matches);
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', onChange);
-      return () => mq.removeEventListener('change', onChange);
-    }
-    mq.addListener(onChange);
-    return () => mq.removeListener(onChange);
-  }, [isCapacitorNative]);
-
-  const useWidescreenHome = isDesktopApp || (!isCapacitorNative && isWideViewport);
 
   if (useWidescreenHome) {
     return (
@@ -1227,14 +1305,17 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') onNavigateTab('prayer');
         }}
-        className={`w-full px-4 pt-3 pb-3.5 rounded-b-3xl transition cursor-pointer shrink-0 ${
+        className={`w-full ${
+          gridConfig.isTabletLandscape ? 'px-5 pt-2.5 pb-3' : 'px-4 pt-3 pb-3.5'
+        } rounded-b-3xl transition cursor-pointer shrink-0 ${
           isDay
             ? 'bg-gradient-to-br from-[#0c5007] via-[#157a17] to-[#2e8537] text-white shadow-md shadow-emerald-950/15'
             : 'bg-gradient-to-br from-[#07291F] via-[#0B3B1F] to-[#061813] border-b border-emerald-800/60 text-white shadow-xl'
         }`}
       >
+        <div className={isTabletViewport ? 'max-w-5xl mx-auto' : ''}>
         {/* Top Row: Date + Region-Only Location Pill */}
-        <div className="flex items-center justify-between gap-2 mb-2">
+        <div className={`flex items-center justify-between gap-2 ${gridConfig.isTabletLandscape ? 'mb-1.5' : 'mb-2'}`}>
           <div className="min-w-0 flex items-center gap-1.5">
             <span className="text-[11px] font-medium text-white/80 truncate leading-tight">
               {gregorianStr} · <span className="text-[#d0f39f]">{hijriStr}</span>
@@ -1307,8 +1388,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           </div>
         )}
 
-        {/* Main Prayer Row: Upcoming Prayer + Countdown */}
-        <div className="flex items-center justify-between gap-3">
+        {/* Main Prayer Row + Unified 5-Prayer Strip (Side-by-side in Tablet Landscape to keep height compact) */}
+        <div className={gridConfig.isTabletLandscape ? 'flex items-center justify-between gap-4' : ''}>
+        <div className={`flex items-center justify-between gap-3 ${gridConfig.isTabletLandscape ? 'shrink-0' : ''}`}>
           <div>
             <span className="text-[10px] font-semibold uppercase tracking-wider text-white/75 block">
               {t.home.nextPrayer}
@@ -1339,7 +1421,9 @@ export const HomeTab: React.FC<HomeTabProps> = ({
         </div>
 
         {/* Unified 5-Prayer Strip */}
-        <div className="grid grid-cols-5 gap-1 p-1 mt-2.5 rounded-2xl bg-black/20 border border-white/12">
+        <div className={`grid grid-cols-5 gap-1 p-1 rounded-2xl bg-black/20 border border-white/12 ${
+          gridConfig.isTabletLandscape ? 'flex-1 max-w-xl mt-0' : 'mt-2.5'
+        }`}>
           {fivePrayers.map((p) => {
             const isActive = nextPrayer.activeId === p.id;
             const isNext = nextPrayer.nextId === p.id;
@@ -1391,6 +1475,8 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </div>
             );
           })}
+        </div>
+        </div>
         </div>
       </div>
 
@@ -1607,7 +1693,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               </div>
             </div>
           </div>
-        ) : (
+        ) : totalPages > 1 ? (
           <div
             className="flex items-center justify-center gap-2 pb-1.5 px-3.5 shrink-0"
             role="tablist"
@@ -1652,7 +1738,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
               })}
             </div>
           </div>
-        )}
+        ) : null}
 
         {/* Horizontal Swipe Viewport */}
         <div
@@ -1686,9 +1772,20 @@ export const HomeTab: React.FC<HomeTabProps> = ({
             {featurePages.map((pageItems, pageIdx) => (
               <div
                 key={pageIdx}
-                className="h-full px-3.5 grid grid-cols-3 grid-rows-4 gap-1.5 shrink-0"
+                className={
+                  gridConfig.isTabletGrid
+                    ? 'h-full shrink-0 overflow-y-auto no-scrollbar flex flex-col'
+                    : 'h-full shrink-0'
+                }
                 style={{ width: `${100 / totalPages}%` }}
               >
+                <div
+                  className={
+                    gridConfig.isTabletGrid
+                      ? `my-auto w-full max-w-5xl mx-auto px-4 md:px-6 py-2.5 grid ${gridConfig.gridClass} ${gridConfig.rowClass}`
+                      : `h-full px-3.5 grid ${gridConfig.gridClass}`
+                  }
+                >
                 {pageItems.map((feat) => {
                   const IconComp = feat.icon;
                   const isHighlighted = Boolean(feat.highlight);
@@ -1747,23 +1844,25 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                           >
                             <GripHorizontal className="w-3.5 h-3.5" />
                           </span>
-                          <button
-                            type="button"
-                            onTouchStart={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              moveFeatureToPage(feat.id, targetOtherPage);
-                            }}
-                            className={`absolute top-1 right-1 px-1.5 py-0.5 rounded-lg text-[8.5px] font-extrabold inline-flex items-center gap-0.5 shadow-2xs transition active:scale-90 ${
-                              isDay
-                                ? 'bg-[#158509] text-white nq-keep-dark'
-                                : 'bg-amber-400 text-slate-950'
-                            }`}
-                          >
-                            <ArrowLeftRight className="w-2.5 h-2.5" />
-                            <span>{pageIdx === 0 ? reorderCopy.toPage2 : reorderCopy.toPage1}</span>
-                          </button>
+                          {totalPages > 1 && (
+                            <button
+                              type="button"
+                              onTouchStart={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                moveFeatureToPage(feat.id, targetOtherPage);
+                              }}
+                              className={`absolute top-1 right-1 px-1.5 py-0.5 rounded-lg text-[8.5px] font-extrabold inline-flex items-center gap-0.5 shadow-2xs transition active:scale-90 ${
+                                isDay
+                                  ? 'bg-[#158509] text-white nq-keep-dark'
+                                  : 'bg-amber-400 text-slate-950'
+                              }`}
+                            >
+                              <ArrowLeftRight className="w-2.5 h-2.5" />
+                              <span>{pageIdx === 0 ? reorderCopy.toPage2 : reorderCopy.toPage1}</span>
+                            </button>
+                          )}
                         </>
                       ) : (
                         feat.badge && (
@@ -1819,6 +1918,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
                     </div>
                   );
                 })}
+                </div>
               </div>
             ))}
           </div>
@@ -1850,7 +1950,7 @@ export const HomeTab: React.FC<HomeTabProps> = ({
           )}
 
           {/* Gliding Swipe-Left Hand Gesture Overlay */}
-          {!hasLearnedPage2 && homePage === 0 && !isReorderMode && (
+          {totalPages > 1 && !hasLearnedPage2 && homePage === 0 && !isReorderMode && (
             <div
               className={`pointer-events-none absolute inset-x-3.5 inset-y-0 z-30 rounded-2xl flex flex-col items-center justify-center gap-2 transition-opacity duration-500 ease-out ${
                 showSwipeOverlay ? 'opacity-100' : 'opacity-0'

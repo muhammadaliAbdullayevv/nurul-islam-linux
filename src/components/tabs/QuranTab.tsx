@@ -968,10 +968,10 @@ export const QuranTab: React.FC<QuranTabProps> = ({
       if (timing && timing.segments.length > 0 && timing.timestampToMs > timing.timestampFromMs) {
         const qdcSpanMs = timing.timestampToMs - timing.timestampFromMs;
         const safeTimeMs = Math.max(0, localTimeMs);
-        // When per-ayah audio matches QDC span closely (same master with minor trailing silence),
-        // use direct 1:1 real-time milliseconds so extra trailing silence never lags highlights.
+        // When per-ayah audio matches QDC span closely (within 450ms), use direct 1:1 real-time ms;
+        // otherwise scale smoothly across real audio duration (e.g. EveryAyah Ad-Dussary vs QDC span diffs).
         const useDirectMs =
-          localDurMs <= 0 || !Number.isFinite(localDurMs) || Math.abs(localDurMs - qdcSpanMs) <= 2200;
+          localDurMs <= 0 || !Number.isFinite(localDurMs) || Math.abs(localDurMs - qdcSpanMs) <= 450;
         const absMs = useDirectMs
           ? Math.min(timing.timestampToMs, timing.timestampFromMs + safeTimeMs)
           : timing.timestampFromMs +
@@ -1053,7 +1053,7 @@ export const QuranTab: React.FC<QuranTabProps> = ({
         const useDirect =
           localDurSec <= 0 ||
           !Number.isFinite(localDurSec) ||
-          Math.abs(localDurSec - ayahSpanSec) <= 2.2;
+          Math.abs(localDurSec - ayahSpanSec) <= 0.45;
         nextOverallSec = Math.min(
           totalSec,
           useDirect ? ayahStartSec + Math.min(ayahSpanSec, Math.max(0, localTimeSec)) : ayahStartSec + frac * ayahSpanSec

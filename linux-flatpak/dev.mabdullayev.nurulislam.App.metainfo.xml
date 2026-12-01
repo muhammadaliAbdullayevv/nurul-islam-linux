@@ -58,6 +58,11 @@
   </provides>
 
   <releases>
+    <release version="1.8.89" date="2026-12-01">
+      <description>
+        <p>Added dedicated responsive tablet portrait and landscape touch layouts (keeping tablets in touch navigation rather than switching to the laptop sidebar), fixed Android 15+ status bar scrim tinting, and hardened Yasser Ad-Dussary per-ayah playback transitions and word highlight synchronization.</p>
+      </description>
+    </release>
     <release version="1.8.88" date="2026-12-01">
       <description>
         <p>Upgraded Mushaf Book Mode to authentic Madinah Mushaf page boundaries (pages 1–604) without splitting any Ayah, with symmetrical Mushaf line justification and balanced desktop book proportions.</p>

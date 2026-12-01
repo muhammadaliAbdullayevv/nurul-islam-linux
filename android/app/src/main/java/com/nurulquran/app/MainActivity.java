@@ -21,14 +21,19 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -71,6 +76,8 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private volatile boolean hasValidHeading = false;
     private volatile int sensorAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM;
     private volatile boolean isDayTheme = true;
+    private View statusBarScrimView;
+    private volatile int lastStatusBarTopInset = 0;
     private volatile boolean playStoreUpdateAvailable = false;
     private volatile int playStoreAvailableVersionCode = 0;
     private volatile boolean playStoreCheckCompleted = false;
@@ -100,9 +107,16 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
         declinationUpdatedAtMs = System.currentTimeMillis();
     }
 
+    private void updateStatusBarScrimColor(boolean isDay) {
+        if (statusBarScrimView != null) {
+            statusBarScrimView.setBackgroundColor(isDay ? 0xFF0C4703 : 0xFF051F05);
+        }
+    }
+
     private void applySystemBarAppearance(boolean isDay) {
         isDayTheme = isDay;
         runOnUiThread(() -> {
+            updateStatusBarScrimColor(isDay);
             Window window = getWindow();
             if (window == null) return;
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
@@ -124,6 +138,33 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         applySystemBarAppearance(isDayTheme);
+
+        // Android 15+ enforces edge-to-edge and ignores setStatusBarColor; keep status bar deep green
+        if (Build.VERSION.SDK_INT >= 35) {
+            final FrameLayout contentRoot = findViewById(android.R.id.content);
+            if (contentRoot != null) {
+                statusBarScrimView = new View(this);
+                statusBarScrimView.setClickable(false);
+                statusBarScrimView.setFocusable(false);
+                updateStatusBarScrimColor(isDayTheme);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    Gravity.TOP
+                );
+                contentRoot.addView(statusBarScrimView, lp);
+                ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (v, windowInsets) -> {
+                    int top = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars()).top;
+                    if (top != lastStatusBarTopInset && statusBarScrimView != null) {
+                        lastStatusBarTopInset = top;
+                        ViewGroup.LayoutParams cur = statusBarScrimView.getLayoutParams();
+                        cur.height = top;
+                        statusBarScrimView.setLayoutParams(cur);
+                    }
+                    return windowInsets;
+                });
+            }
+        }
 
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) {
@@ -574,6 +615,9 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     Window window = getWindow();
                     if (fullscreen) {
                         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                        if (statusBarScrimView != null) {
+                            statusBarScrimView.setVisibility(View.GONE);
+                        }
                         if (window != null) {
                             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                             WindowInsetsControllerCompat controller =
@@ -587,6 +631,9 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                         }
                     } else {
                         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                        if (statusBarScrimView != null) {
+                            statusBarScrimView.setVisibility(View.VISIBLE);
+                        }
                         if (window != null) {
                             WindowInsetsControllerCompat controller =
                                 WindowCompat.getInsetsController(window, window.getDecorView());

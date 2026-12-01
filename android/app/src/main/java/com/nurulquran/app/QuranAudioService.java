@@ -193,6 +193,7 @@ public class QuranAudioService extends Service {
     private int totalAyahsCount = 0;
     private int currentIndex = 0;
     private int currentCandidateIdx = 0;
+    private int candidateRetryCount = 0;
     private int lastNotifiedAyah = -1;
     private long pendingSeekMs = 0;
     private double pendingStartFraction = -1.0;
@@ -521,6 +522,7 @@ public class QuranAudioService extends Service {
             totalAyahsCount = Math.max(totalAyahs, playlist.size());
             currentIndex = startIdx;
             currentCandidateIdx = 0;
+            candidateRetryCount = 0;
             fullSurahCandIdx = 0;
             lastNotifiedAyah = -1;
             pendingSeekMs = Math.max(0L, offsetMs);
@@ -574,6 +576,7 @@ public class QuranAudioService extends Service {
             if (playlist.get(i).ayahNumber == ayahNumber) {
                 currentIndex = i;
                 currentCandidateIdx = 0;
+                candidateRetryCount = 0;
                 pendingSeekMs = Math.max(0L, offsetMs);
                 playCurrentAyahIndex();
                 return;
@@ -625,6 +628,7 @@ public class QuranAudioService extends Service {
                 if (token != loadToken || player != mediaPlayer) return;
                 cancelPrepareTimeout();
                 isPreparing = false;
+                candidateRetryCount = 0;
                 try {
                     currentDurationMs = Math.max(0L, player.getDuration());
                     long initialSeek = pendingSeekMs;
@@ -683,6 +687,36 @@ public class QuranAudioService extends Service {
         }
     }
 
+    private void advanceAyahCandidateOrRetry(int expectedToken) {
+        if (expectedToken != loadToken) return;
+        AyahItem item = (currentIndex >= 0 && currentIndex < playlist.size()) ? playlist.get(currentIndex) : null;
+        if (item == null) {
+            pausePlayback();
+            return;
+        }
+        if (currentCandidateIdx + 1 < item.urls.size()) {
+            candidateRetryCount = 0;
+            currentCandidateIdx += 1;
+            playCurrentAyahIndex();
+            return;
+        }
+        // Single-mirror reciters (e.g. Ad-Dussary on EveryAyah): retry current URL once after a brief backoff
+        // before skipping so a transient network drop never skips an Ayah.
+        if (candidateRetryCount < 1) {
+            candidateRetryCount += 1;
+            currentCandidateIdx = 0;
+            mainHandler.postDelayed(() -> {
+                if (expectedToken == loadToken && isPlaying) {
+                    playCurrentAyahIndex();
+                }
+            }, 350);
+            return;
+        }
+        candidateRetryCount = 0;
+        currentCandidateIdx += 1;
+        playCurrentAyahIndex();
+    }
+
     private void playCurrentAyahIndex() {
         if (currentIndex < 0 || currentIndex >= playlist.size()) {
             stopPlaybackAndService();
@@ -693,6 +727,7 @@ public class QuranAudioService extends Service {
             if (currentIndex + 1 < playlist.size()) {
                 currentIndex += 1;
                 currentCandidateIdx = 0;
+                candidateRetryCount = 0;
                 pendingSeekMs = 0L;
                 playCurrentAyahIndex();
             } else {
@@ -737,6 +772,7 @@ public class QuranAudioService extends Service {
                 if (token != loadToken || player != mediaPlayer) return;
                 cancelPrepareTimeout();
                 isPreparing = false;
+                candidateRetryCount = 0;
                 try {
                     currentDurationMs = Math.max(0, player.getDuration());
                     if (pendingSeekMs > 0 && (currentDurationMs == 0 || pendingSeekMs < currentDurationMs - 150)) {
@@ -765,8 +801,7 @@ public class QuranAudioService extends Service {
             Log.e(TAG, "MediaPlayer setup failed", e);
             cancelPrepareTimeout();
             isPreparing = false;
-            currentCandidateIdx += 1;
-            playCurrentAyahIndex();
+            advanceAyahCandidateOrRetry(token);
         }
     }
 
@@ -783,19 +818,23 @@ public class QuranAudioService extends Service {
                 nextPreparedIndex = -1;
                 currentIndex += 1;
                 currentCandidateIdx = 0;
+                candidateRetryCount = 0;
                 pendingSeekMs = 0L;
                 mediaPlayer = promoted;
                 try {
+                    if (isPlaying && !promoted.isPlaying()) {
+                        promoted.start();
+                    }
                     currentDurationMs = Math.max(0, promoted.getDuration());
                     cachedPositionMs = promoted.getCurrentPosition();
                 } catch (Exception ignored) {
                     currentDurationMs = 0;
                     cachedPositionMs = 0;
                 }
+                attachAyahCompletionAndError(promoted, token);
                 if (old != null) {
                     try { old.reset(); old.release(); } catch (Exception ignored) {}
                 }
-                attachAyahCompletionAndError(promoted, token);
                 promoteForegroundAndUpdateUI();
                 preloadNextAyah(token);
                 return;
@@ -803,12 +842,14 @@ public class QuranAudioService extends Service {
             if (currentIndex + 1 < playlist.size()) {
                 currentIndex += 1;
                 currentCandidateIdx = 0;
+                candidateRetryCount = 0;
                 pendingSeekMs = 0L;
                 playCurrentAyahIndex();
             } else {
                 isPlaying = false;
                 cachedPositionMs = 0;
                 currentIndex = 0;
+                candidateRetryCount = 0;
                 promoteForegroundAndUpdateUI();
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     stopForeground(STOP_FOREGROUND_DETACH);
@@ -822,8 +863,7 @@ public class QuranAudioService extends Service {
             if (token != loadToken || player != mediaPlayer) return true;
             cancelPrepareTimeout();
             isPreparing = false;
-            currentCandidateIdx += 1;
-            playCurrentAyahIndex();
+            advanceAyahCandidateOrRetry(token);
             return true;
         });
     }
@@ -882,8 +922,7 @@ public class QuranAudioService extends Service {
                 fullSurahCandIdx += 1;
                 playFullSurahCandidate();
             } else {
-                currentCandidateIdx += 1;
-                playCurrentAyahIndex();
+                advanceAyahCandidateOrRetry(token);
             }
         };
         mainHandler.postDelayed(activePrepareTimeout, 5500);

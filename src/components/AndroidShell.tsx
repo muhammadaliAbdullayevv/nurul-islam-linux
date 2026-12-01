@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Capacitor } from '@capacitor/core';
 import {
   ArrowLeft,
   Home,
@@ -31,6 +30,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useLanguage, LANGUAGE_OPTIONS } from '../contexts/LanguageContext';
 import { AppLanguage } from '../types';
 import { prefetchTab } from '../utils/tabLoaders';
+import { useDeviceLayout } from '../utils/deviceLayout';
 
 interface AndroidShellProps {
   children: React.ReactNode;
@@ -59,15 +59,13 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
 }) => {
   const { isDay, toggleTheme } = useTheme();
   const { language, setLanguage, meta, t } = useLanguage();
-  const isCapacitorNative = Capacitor.isNativePlatform();
-  const isDesktopApp =
-    typeof window !== 'undefined' &&
-    (new URLSearchParams(window.location.search).get('desktop') === '1' ||
-      Boolean((window as Window & { __NQ_LINUX_DESKTOP__?: boolean }).__NQ_LINUX_DESKTOP__));
+  const {
+    isCapacitorNative,
+    isDesktopApp,
+    useWidescreenShell,
+    isTabletViewport,
+  } = useDeviceLayout();
   const isNative = isCapacitorNative || isDesktopApp;
-  const [isWideViewport, setIsWideViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
-  );
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
   const langMenuRef = useRef<HTMLDivElement>(null);
   const viewportScrollRef = useRef<HTMLDivElement>(null);
@@ -80,19 +78,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
   }, [activeTab, activeSubTab]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || isCapacitorNative) return;
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const onChange = (e: MediaQueryListEvent) => setIsWideViewport(e.matches);
-    setIsWideViewport(mq.matches);
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', onChange);
-      return () => mq.removeEventListener('change', onChange);
-    }
-    mq.addListener(onChange);
-    return () => mq.removeListener(onChange);
-  }, [isCapacitorNative]);
-
-  useEffect(() => {
     if (!isLangMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
@@ -103,7 +88,6 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [isLangMenuOpen]);
 
-  const useWidescreenShell = isDesktopApp || (!isCapacitorNative && isWideViewport);
   const editionSubtitle = isDesktopApp
     ? language === 'ru'
       ? '✦ Desktop · 27 разделов'
@@ -527,12 +511,12 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
         isDay ? 'bg-[#e6edf2] text-slate-900' : 'bg-slate-950 text-slate-100'
       }`}
     >
-      {/* Full-Screen Responsive App Container (Edge-to-Edge on Phones, Clean Centered Column on Tablets) */}
+      {/* Full-Screen Responsive App Container (Edge-to-Edge on Phones & Tablets, Centered on Narrow Desktop Windows) */}
       <main
         className={`w-full h-full overflow-hidden transition-colors duration-200 relative flex flex-col ${
           isDay ? 'bg-[#ecf1f5]' : 'bg-slate-950'
         } ${
-          isCapacitorNative
+          isCapacitorNative || isTabletViewport
             ? ''
             : isDay
             ? 'md:max-w-2xl md:border-x md:border-[#d5dfe8] md:shadow-xl'
@@ -547,7 +531,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
               ? 'calc(max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 16px)'
               : 'calc(env(safe-area-inset-top, 0px) + 12px)',
           }}
-          className={`w-full px-3 pb-2.5 flex items-center justify-between gap-1.5 shrink-0 z-30 border-b ${
+          className={`w-full ${isTabletViewport ? 'px-5' : 'px-3'} pb-2.5 flex items-center justify-between gap-1.5 shrink-0 z-30 border-b ${
             isDay
               ? 'bg-[#0c4703] border-[#1a6810] text-white shadow-sm'
               : 'bg-[#051f05] border-emerald-950 text-white'
@@ -710,7 +694,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
             }}
             className={`shrink-0 ${
               miniPlayer ? 'pt-2' : 'rounded-t-3xl border-t pt-2.5'
-            } px-3 flex items-stretch gap-2 z-40 select-none transition-colors ${
+            } px-3 flex justify-center z-40 select-none transition-colors ${
               isDay
                 ? miniPlayer
                   ? 'bg-white'
@@ -720,6 +704,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 : 'bg-slate-950 border-emerald-900/70 shadow-[0_-8px_26px_rgba(0,0,0,0.45)]'
             }`}
           >
+            <div className={`w-full flex items-stretch gap-2 ${isTabletViewport ? 'max-w-3xl mx-auto' : ''}`}>
             {bottomNavItems.map((item) => {
               const isActive = activeTab === item.id;
               const IconComp = item.icon;
@@ -781,6 +766,7 @@ export const AndroidShell: React.FC<AndroidShellProps> = ({
                 </button>
               );
             })}
+            </div>
           </nav>
         )}
       </main>

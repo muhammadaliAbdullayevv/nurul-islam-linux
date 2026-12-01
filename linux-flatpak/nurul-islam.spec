@@ -1,5 +1,5 @@
 Name:           nurul-islam
-Version:        1.8.88
+Version:        1.8.89
 Release:        1%{?dist}
 Summary:        Holy Quran, Prayer Times, Tajweed & Hanafi Fiqh Companion
 License:        MIT
@@ -49,6 +49,8 @@ cp -r www/* %{buildroot}%{_datadir}/nurulislam/www/
 %{_datadir}/nurulislam/
 
 %changelog
+* Tue Dec 01 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.89-1
+- Add dedicated responsive tablet (planshet) portrait/landscape touch UI without switching to desktop sidebar, fix Android 15+ status bar green scrim, and harden Yasser Ad-Dussary per-ayah transition retries and word highlight sync
 * Tue Dec 01 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.88-1
 - Upgrade Mushaf Book Mode to authentic Madinah Mushaf page boundaries (1..604) without splitting Ayahs, symmetrical Mushaf justification, and balanced desktop book proportions
 * Sat Nov 28 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.87-1

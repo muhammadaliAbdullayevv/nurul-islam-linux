@@ -342,7 +342,7 @@ class WebQuranPlayer {
       this.prebufferAyah(this.surahNumber, this.ayahs, ayahNumberInSurah + 1, this.reciterId);
 
       const playCandidatesList = (candidateUrls: string[]) => {
-        const tryCandidate = (candIdx: number) => {
+        const tryCandidate = (candIdx: number, retryCount = 0) => {
           if (token !== this.playbackToken || candIdx >= candidateUrls.length) {
             if (token === this.playbackToken) {
               this.isPlaying = false;
@@ -353,16 +353,22 @@ class WebQuranPlayer {
             return;
           }
 
-          attachHandlers(audio, () => {
+          const retryOrAdvance = () => {
             if (candIdx + 1 < candidateUrls.length) {
-              tryCandidate(candIdx + 1);
+              tryCandidate(candIdx + 1, 0);
+            } else if (retryCount < 1 && candidateUrls.length > 0) {
+              window.setTimeout(() => {
+                if (token === this.playbackToken) tryCandidate(0, retryCount + 1);
+              }, 350);
             } else {
               this.isPlaying = false;
               this.isPreparing = false;
               this.syncListenTracker();
               this.emit();
             }
-          });
+          };
+
+          attachHandlers(audio, retryOrAdvance);
 
           audio.src = candidateUrls[candIdx];
           audio.load();
@@ -388,17 +394,10 @@ class WebQuranPlayer {
             .catch((err: unknown) => {
               if (token !== this.playbackToken) return;
               if ((err as { name?: string })?.name === 'AbortError') return;
-              if (candIdx + 1 < candidateUrls.length) {
-                tryCandidate(candIdx + 1);
-              } else {
-                this.isPlaying = false;
-                this.isPreparing = false;
-                this.syncListenTracker();
-                this.emit();
-              }
+              retryOrAdvance();
             });
         };
-        tryCandidate(0);
+        tryCandidate(0, 0);
       };
 
       if (isWebAudioDownloaded(this.surahNumber, rec.storageKey)) {
@@ -447,8 +446,6 @@ class WebQuranPlayer {
         if (token === this.playbackToken) startStandardFlow();
       });
 
-      this.prebufferAyah(this.surahNumber, this.ayahs, ayahNumberInSurah + 1, this.reciterId);
-
       preEl
         .play()
         .then(() => {
@@ -457,6 +454,7 @@ class WebQuranPlayer {
           this.isPreparing = false;
           this.syncListenTracker();
           this.emit();
+          this.prebufferAyah(this.surahNumber, this.ayahs, ayahNumberInSurah + 1, this.reciterId);
         })
         .catch((err: unknown) => {
           if (token !== this.playbackToken) return;
