@@ -76,6 +76,7 @@ interface NativePrayerJsBridge {
   setKeepScreenOn?: (keepOn: boolean) => void;
   setVideoFullscreen?: (fullscreen: boolean) => void;
   launchInAppReview?: () => void;
+  openPlayStorePage?: () => void;
 }
 
 function getNativeBridge(): NativePrayerJsBridge | null {
@@ -375,6 +376,19 @@ export function launchNativeInAppReview(): void {
       // ignore
     }
   }
+}
+
+export function openPlayStoreRatingPage(): void {
+  const bridge = getNativeBridge();
+  if (bridge && typeof bridge.openPlayStorePage === 'function') {
+    try {
+      bridge.openPlayStorePage();
+      return;
+    } catch {
+      // fallback below
+    }
+  }
+  openExternalUrl('https://play.google.com/store/apps/details?id=app.nurul.islam');
 }
 
 export function checkNativeLocationPermission(): boolean {

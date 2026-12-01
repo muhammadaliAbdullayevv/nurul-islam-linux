@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import confetti from 'canvas-confetti';
-import { RotateCcw, Volume2, VolumeX, Award, Flame, BookOpen, Info, X, Sparkles, ChevronRight } from 'lucide-react';
+import { RotateCcw, Volume2, VolumeX, Award, Flame, BookOpen, Info, X, Sparkles, ChevronRight, ChevronDown, Check } from 'lucide-react';
 import { TasbihPreset } from '../../types';
 import {
   TASBIH_PRESETS,
@@ -10,7 +10,7 @@ import {
   ZikrGuideItem
 } from '../../data/azkar';
 import { NAMES_OF_ALLAH, getLocalizedAllahName } from '../../data/names99';
-import { soundFx } from '../../utils/audio';
+import { soundFx, TASBIH_SOUND_OPTIONS, TasbihSoundPreset } from '../../utils/audio';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 
@@ -102,6 +102,28 @@ function loadStoredTotals(): { cycles: number; totalBeads: number } {
   return { cycles: 0, totalBeads: 0 };
 }
 
+const TASBIH_PREFS_KEY = 'nq_tasbih_prefs';
+const VALID_SOUND_PRESETS = new Set<string>(TASBIH_SOUND_OPTIONS.map((o) => o.id));
+
+function loadStoredTasbihPrefs(): { soundEnabled: boolean; soundPreset: TasbihSoundPreset } {
+  try {
+    const raw = localStorage.getItem(TASBIH_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { soundEnabled?: boolean; soundPreset?: string };
+      return {
+        soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+        soundPreset:
+          parsed.soundPreset && VALID_SOUND_PRESETS.has(parsed.soundPreset)
+            ? (parsed.soundPreset as TasbihSoundPreset)
+            : 'wood',
+      };
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return { soundEnabled: true, soundPreset: 'wood' };
+}
+
 const NAMES_MODE_LABELS = {
   uz_lat: {
     btn: 'Allohning ismlari',
@@ -138,7 +160,10 @@ export const TasbihTab: React.FC = () => {
   const [count, setCount] = useState<number>(0);
   const [step, setStep] = useState<number>(0);
   const [totals, setTotals] = useState(loadStoredTotals);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [initialPrefs] = useState(loadStoredTasbihPrefs);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(initialPrefs.soundEnabled);
+  const [soundPreset, setSoundPreset] = useState<TasbihSoundPreset>(initialPrefs.soundPreset);
+  const [isSoundPickerOpen, setIsSoundPickerOpen] = useState<boolean>(false);
   const [pulseGlow, setPulseGlow] = useState<boolean>(false);
 
   const [isGuideOpen, setIsGuideOpen] = useState(false);
@@ -171,6 +196,14 @@ export const TasbihTab: React.FC = () => {
       // Ignore storage error
     }
   }, [totals]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TASBIH_PREFS_KEY, JSON.stringify({ soundEnabled, soundPreset }));
+    } catch {
+      // Ignore storage error
+    }
+  }, [soundEnabled, soundPreset]);
 
   useEffect(() => {
     if (!sequenceNotice) return;
@@ -302,7 +335,7 @@ export const TasbihTab: React.FC = () => {
 
   const advanceBead = () => {
     if (soundEnabled) {
-      soundFx.playClick();
+      soundFx.playClick(soundPreset);
     }
     if (navigator.vibrate) {
       navigator.vibrate(25);
@@ -423,6 +456,28 @@ export const TasbihTab: React.FC = () => {
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsSoundPickerOpen(true)}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition active:scale-95 ${
+              soundEnabled
+                ? isDay
+                  ? 'bg-[#eef9ea] border-[#c5e8bc] text-[#0c4703] hover:bg-[#e1f5db]'
+                  : 'bg-emerald-950 border-emerald-700 text-emerald-300 hover:bg-emerald-900'
+                : isDay
+                ? 'bg-white border-[#dde3ea] text-slate-500'
+                : 'bg-slate-900 border-slate-800 text-slate-400'
+            }`}
+            aria-label={t.tasbih.toggleSound}
+            title={t.tasbih.toggleSound}
+          >
+            {soundEnabled ? <Volume2 className="w-3.5 h-3.5 shrink-0" /> : <VolumeX className="w-3.5 h-3.5 shrink-0" />}
+            <span className="max-w-[92px] truncate">
+              {TASBIH_SOUND_OPTIONS.find((o) => o.id === soundPreset)?.labels[language] || 'Wood Bead'}
+            </span>
+            <ChevronDown className="w-3 h-3 shrink-0 opacity-75" />
+          </button>
+
           <button
             type="button"
             onClick={() => setSoundEnabled(!soundEnabled)}
@@ -1028,6 +1083,114 @@ export const TasbihTab: React.FC = () => {
             >
               {t.tasbih.exitGuideBtn}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* 5-Option Tasbeh Bead Tap Sound Picker Modal */}
+      {isSoundPickerOpen && (
+        <div
+          onClick={() => setIsSoundPickerOpen(false)}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-sm rounded-3xl border p-4 space-y-3 shadow-2xl ${
+              isDay
+                ? 'bg-white border-[#dde3ea] text-slate-900'
+                : 'bg-slate-900 border-emerald-800 text-slate-100'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                    isDay ? 'bg-[#eef9ea] text-[#158509]' : 'bg-emerald-950 text-amber-400'
+                  }`}
+                >
+                  <Volume2 className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-extrabold">
+                  {language === 'ru'
+                    ? 'Звук чёток (5 вариантов)'
+                    : language === 'en'
+                    ? 'Bead Tap Sound (5 Options)'
+                    : language === 'uz_cyr'
+                    ? 'Тасбеҳ овози (5 хил)'
+                    : 'Tasbeh ovozi (5 xil)'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSoundPickerOpen(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              {TASBIH_SOUND_OPTIONS.map((opt, idx) => {
+                const isSelected = soundEnabled && soundPreset === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setSoundEnabled(true);
+                      setSoundPreset(opt.id);
+                      soundFx.playClick(opt.id);
+                    }}
+                    className={`w-full px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2 text-left transition active:scale-[0.99] ${
+                      isSelected
+                        ? isDay
+                          ? 'bg-[#eef9ea] border-[#158509] text-[#0c4703]'
+                          : 'bg-emerald-950 border-amber-400 text-amber-200'
+                        : isDay
+                        ? 'bg-white border-[#dde3ea] hover:border-[#158509]/50 text-slate-800'
+                        : 'bg-slate-950/70 border-slate-800 hover:border-emerald-700 text-slate-200'
+                    }`}
+                  >
+                    <span className="text-xs font-bold">
+                      {idx + 1}. {opt.labels[language]}
+                    </span>
+                    {isSelected && (
+                      <Check className={`w-4 h-4 shrink-0 ${isDay ? 'text-[#158509]' : 'text-amber-400'}`} />
+                    )}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSoundEnabled(false);
+                  setIsSoundPickerOpen(false);
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-2 text-left transition ${
+                  !soundEnabled
+                    ? isDay
+                      ? 'bg-slate-100 border-slate-400 text-slate-900'
+                      : 'bg-slate-800 border-amber-400/70 text-slate-100'
+                    : isDay
+                    ? 'bg-slate-50 border-[#dde3ea] text-slate-600'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400'
+                }`}
+              >
+                <span className="text-xs font-semibold flex items-center gap-2">
+                  <VolumeX className="w-3.5 h-3.5" />
+                  {language === 'ru'
+                    ? 'Без звука (Тихо)'
+                    : language === 'en'
+                    ? 'Silent (Muted)'
+                    : language === 'uz_cyr'
+                    ? 'Овозсиз (Сокин)'
+                    : 'Ovozsiz (Jim)'}
+                </span>
+                {!soundEnabled && <Check className="w-4 h-4 shrink-0" />}
+              </button>
+            </div>
           </div>
         </div>
       )}

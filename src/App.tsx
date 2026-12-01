@@ -55,6 +55,7 @@ import {
   loadAlertPrefs,
   playPrayerChimePreview,
   openExternalUrl,
+  openPlayStoreRatingPage,
   requestNativeLocationPermission,
   requestNativeNotificationPermission,
   saveAlertPrefs,
@@ -1923,46 +1924,72 @@ function AppContent() {
                   : 'Rahmat! Bahongiz qabul qilindi 🤲'}
               </p>
             ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    markReviewPromptAction('later');
-                    setShowReviewPrompt(false);
-                  }}
-                  className={`py-2.5 px-3.5 rounded-xl border text-xs font-semibold transition ${
-                    isDay
-                      ? 'bg-slate-50 border-slate-200 text-slate-600'
-                      : 'bg-slate-950 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  {language === 'ru'
-                    ? 'Позже'
-                    : language === 'en'
-                    ? 'Later'
-                    : language === 'uz_cyr'
-                    ? 'Кейинроқ'
-                    : 'Keyinroq'}
-                </button>
-                <button
-                  type="submit"
-                  disabled={ratingSending}
-                  className={`flex-1 py-2.5 rounded-xl text-xs font-extrabold transition disabled:opacity-50 ${
-                    isDay
-                      ? 'bg-[#158509] hover:bg-[#0c5007] text-white'
-                      : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                  }`}
-                >
-                  {ratingSending
-                    ? '...'
-                    : language === 'ru'
-                    ? `Отправить оценку (${ratingStars} ★)`
-                    : language === 'en'
-                    ? `Submit Rating (${ratingStars} ★)`
-                    : language === 'uz_cyr'
-                    ? `Баҳони юбориш (${ratingStars} ★)`
-                    : `Bahoni yuborish (${ratingStars} ★)`}
-                </button>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markReviewPromptAction('later');
+                      setShowReviewPrompt(false);
+                    }}
+                    className={`py-2.5 px-3.5 rounded-xl border text-xs font-semibold transition ${
+                      isDay
+                        ? 'bg-slate-50 border-slate-200 text-slate-600'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {language === 'ru'
+                      ? 'Позже'
+                      : language === 'en'
+                      ? 'Later'
+                      : language === 'uz_cyr'
+                      ? 'Кейинроқ'
+                      : 'Keyinroq'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={ratingSending}
+                    className={`flex-1 py-2.5 rounded-xl text-xs font-extrabold transition disabled:opacity-50 ${
+                      isDay
+                        ? 'bg-[#158509] hover:bg-[#0c5007] text-white'
+                        : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                    }`}
+                  >
+                    {ratingSending
+                      ? '...'
+                      : language === 'ru'
+                      ? `Отправить оценку (${ratingStars} ★)`
+                      : language === 'en'
+                      ? `Submit Rating (${ratingStars} ★)`
+                      : language === 'uz_cyr'
+                      ? `Баҳони юбориш (${ratingStars} ★)`
+                      : `Bahoni yuborish (${ratingStars} ★)`}
+                  </button>
+                </div>
+
+                {ratingStars >= 4 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markReviewPromptAction('rated');
+                      openPlayStoreRatingPage();
+                      setShowReviewPrompt(false);
+                    }}
+                    className={`w-full py-2 rounded-xl border text-[11.5px] font-bold transition ${
+                      isDay
+                        ? 'bg-[#eef9ea] border-[#c5e8bc] text-[#0c4703] hover:bg-[#e1f5db]'
+                        : 'bg-emerald-950/70 border-emerald-700/70 text-emerald-300 hover:bg-emerald-900/70'
+                    }`}
+                  >
+                    {language === 'ru'
+                      ? 'Открыть Google Play и оставить отзыв ↗'
+                      : language === 'en'
+                      ? 'Rate directly on Google Play Store ↗'
+                      : language === 'uz_cyr'
+                      ? 'Google Play орқали баҳолаш ↗'
+                      : "Google Play orqali baholash ↗"}
+                  </button>
+                )}
               </div>
             )}
           </form>

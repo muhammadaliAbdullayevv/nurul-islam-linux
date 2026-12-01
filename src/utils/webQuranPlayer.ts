@@ -35,8 +35,10 @@ class WebQuranPlayer {
     surahNumber: number;
     ayahNumber: number;
     reciterId: QuranReciterId;
-    url: string;
+    sourceUrl: string;
   } | null = null;
+  private prefetchedBlobUrls = new Map<string, string>();
+  private preloadFetchSeq = 0;
 
   private playbackToken = 0;
   private active = false;
@@ -148,7 +150,39 @@ class WebQuranPlayer {
     }
   }
 
+  private blobCacheKey(surahNumber: number, ayahNum: number, reciterId: QuranReciterId): string {
+    return `${reciterId}:${surahNumber}:${ayahNum}`;
+  }
+
+  private setCachedBlobUrl(key: string, blobUrl: string): void {
+    const prev = this.prefetchedBlobUrls.get(key);
+    if (prev && prev !== blobUrl) {
+      try {
+        URL.revokeObjectURL(prev);
+      } catch {
+        // ignore
+      }
+      this.prefetchedBlobUrls.delete(key);
+    }
+    this.prefetchedBlobUrls.set(key, blobUrl);
+    // Keep at most 4 in-memory Ayah blobs
+    while (this.prefetchedBlobUrls.size > 4) {
+      const oldestKey = this.prefetchedBlobUrls.keys().next().value;
+      if (!oldestKey) break;
+      const oldUrl = this.prefetchedBlobUrls.get(oldestKey);
+      this.prefetchedBlobUrls.delete(oldestKey);
+      if (oldUrl) {
+        try {
+          URL.revokeObjectURL(oldUrl);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
   public clearPrebuffer(): void {
+    this.preloadFetchSeq += 1;
     if (this.preloadEl) {
       this.preloadEl.onerror = null;
       this.preloadEl.pause();
@@ -156,6 +190,14 @@ class WebQuranPlayer {
       this.preloadEl.load();
     }
     this.preloadMeta = null;
+    this.prefetchedBlobUrls.forEach((blobUrl) => {
+      try {
+        URL.revokeObjectURL(blobUrl);
+      } catch {
+        // ignore
+      }
+    });
+    this.prefetchedBlobUrls.clear();
   }
 
   public prebufferAyah(
@@ -196,21 +238,59 @@ class WebQuranPlayer {
       this.preloadEl = el;
     }
     const pre = this.preloadEl;
+    const key = this.blobCacheKey(surahNumber, ayahNum, reciterId);
+    const existingBlob = this.prefetchedBlobUrls.get(key);
+    if (existingBlob) {
+      this.preloadMeta = { surahNumber, ayahNumber: ayahNum, reciterId, sourceUrl: candidates[0] };
+      pre.onerror = null;
+      pre.src = existingBlob;
+      pre.preload = 'auto';
+      pre.load();
+      return;
+    }
 
-    const tryPreload = (candIdx: number) => {
-      if (candIdx >= candidates.length) {
-        this.preloadMeta = null;
+    const fetchSeq = ++this.preloadFetchSeq;
+
+    const tryFallbackElementPreload = (candIdx: number) => {
+      if (fetchSeq !== this.preloadFetchSeq || candIdx >= candidates.length) {
+        if (fetchSeq === this.preloadFetchSeq) this.preloadMeta = null;
         return;
       }
       const url = candidates[candIdx];
-      this.preloadMeta = { surahNumber, ayahNumber: ayahNum, reciterId, url };
-      pre.onerror = () => tryPreload(candIdx + 1);
+      this.preloadMeta = { surahNumber, ayahNumber: ayahNum, reciterId, sourceUrl: url };
+      pre.onerror = () => tryFallbackElementPreload(candIdx + 1);
       pre.src = url;
       pre.preload = 'auto';
       pre.load();
     };
 
-    tryPreload(0);
+    void (async () => {
+      for (let i = 0; i < candidates.length; i++) {
+        if (fetchSeq !== this.preloadFetchSeq) return;
+        const candUrl = candidates[i];
+        try {
+          const resp = await fetch(candUrl, { mode: 'cors' });
+          if (!resp.ok) continue;
+          const blob = await resp.blob();
+          if (fetchSeq !== this.preloadFetchSeq) return;
+          if (blob.size > 800) {
+            const blobUrl = URL.createObjectURL(blob);
+            this.setCachedBlobUrl(key, blobUrl);
+            this.preloadMeta = { surahNumber, ayahNumber: ayahNum, reciterId, sourceUrl: candUrl };
+            pre.onerror = () => tryFallbackElementPreload(i + 1);
+            pre.src = blobUrl;
+            pre.preload = 'auto';
+            pre.load();
+            return;
+          }
+        } catch {
+          // CORS or network hiccup: try next mirror or native audio element fallback
+        }
+      }
+      if (fetchSeq === this.preloadFetchSeq) {
+        tryFallbackElementPreload(0);
+      }
+    })();
   }
 
   public loadAndPlay(params: WebQuranPlayParams): void {
@@ -400,17 +480,22 @@ class WebQuranPlayer {
         tryCandidate(0, 0);
       };
 
+      const cachedMemBlob = this.prefetchedBlobUrls.get(
+        this.blobCacheKey(this.surahNumber, ayahNumberInSurah, this.reciterId)
+      );
+      const effectiveUrls = cachedMemBlob ? [cachedMemBlob, ...urls] : urls;
+
       if (isWebAudioDownloaded(this.surahNumber, rec.storageKey)) {
         void getWebOfflineAyahBlobUrl(this.surahNumber, rec.storageKey, ayahNumberInSurah).then(
           (offlineUrl) => {
             if (token !== this.playbackToken) return;
-            playCandidatesList(offlineUrl ? [offlineUrl, ...urls] : urls);
+            playCandidatesList(offlineUrl ? [offlineUrl, ...effectiveUrls] : effectiveUrls);
           }
         );
         return;
       }
 
-      playCandidatesList(urls);
+      playCandidatesList(effectiveUrls);
     };
 
     // Promote pre-buffered element if ready for 0ms gapless playback
@@ -423,7 +508,7 @@ class WebQuranPlayer {
         preMeta.surahNumber === this.surahNumber &&
         preMeta.ayahNumber === ayahNumberInSurah &&
         preMeta.reciterId === this.reciterId &&
-        urls.includes(preMeta.url) &&
+        urls.includes(preMeta.sourceUrl) &&
         preEl.readyState >= 2
     );
 

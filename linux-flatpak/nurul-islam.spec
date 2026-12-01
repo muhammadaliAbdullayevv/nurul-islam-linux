@@ -1,5 +1,5 @@
 Name:           nurul-islam
-Version:        1.8.89
+Version:        1.8.90
 Release:        1%{?dist}
 Summary:        Holy Quran, Prayer Times, Tajweed & Hanafi Fiqh Companion
 License:        MIT
@@ -49,6 +49,8 @@ cp -r www/* %{buildroot}%{_datadir}/nurulislam/www/
 %{_datadir}/nurulislam/
 
 %changelog
+* Wed Dec 02 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.90-1
+- Rename Yodlash Ustazi to Yodlash Ustozi, add 5 acoustic Tasbeh bead sound presets with persistent selection, connect Settings Rating directly to Google Play Store + In-App Review fallback, and cache next Quran Ayah locally/in-memory for seamless Ayah transitions
 * Tue Dec 01 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.89-1
 - Add dedicated responsive tablet (planshet) portrait/landscape touch UI without switching to desktop sidebar, fix Android 15+ status bar green scrim, and harden Yasser Ad-Dussary per-ayah transition retries and word highlight sync
 * Tue Dec 01 2026 Muhammadali Abdullayev <admin@mabdullayev.dev> - 1.8.88-1

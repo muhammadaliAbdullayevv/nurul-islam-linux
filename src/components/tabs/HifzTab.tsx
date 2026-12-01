@@ -91,7 +91,7 @@ const UI_TEXT: Record<
   }
 > = {
   uz_lat: {
-    heroBadge: 'Hifz va Talaffuz Ustazi',
+    heroBadge: 'Hifz va Talaffuz Ustozi',
     heroTitle: 'Namoz Suralari va Duolari',
     heroSub: 'Oyatma-oyat audio takrorlash va so‘zlarni yashirib yodlash mashqi',
     tabAll: 'Barchasi (18)',
@@ -116,7 +116,7 @@ const UI_TEXT: Record<
     playingLoop: (c, m) => (m === 0 ? `${c}× ∞` : `${c}/${m}×`),
   },
   uz_cyr: {
-    heroBadge: 'Ҳифз ва Талаффуз Устази',
+    heroBadge: 'Ҳифз ва Талаффуз Устози',
     heroTitle: 'Намоз Суралари ва Дуолари',
     heroSub: 'Оятма-оят аудио такрорлаш ва сўзларни яшириб ёдлаш машқи',
     tabAll: 'Барчаси (18)',

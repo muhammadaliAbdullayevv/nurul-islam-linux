@@ -1330,12 +1330,12 @@ export const ProfileTab: React.FC<ProfileTabProps> = ({
                   </div>
                   <div className={`text-[11.5px] truncate ${subTextCls}`}>
                     {language === 'ru'
-                      ? 'Поставьте оценку прямо внутри приложения'
+                      ? 'Оцените в приложении или в Google Play'
                       : language === 'en'
-                      ? 'Rate and review right inside the app'
+                      ? 'Rate inside the app or on Google Play'
                       : language === 'uz_cyr'
-                      ? 'Иловадан чиқмасдан баҳо ва фикр қолдиринг'
-                      : 'Ilovadan chiqmasdan baho va fikr qoldiring'}
+                      ? 'Илова ичида ва Google Play орқали баҳоланг'
+                      : "Ilova ichida va Google Play orqali baholang"}
                   </div>
                 </div>
               </div>

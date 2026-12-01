@@ -28,8 +28,14 @@ import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Foreground MediaPlayback Service + MediaSession player for Nurul-Quran.
@@ -163,6 +169,7 @@ public class QuranAudioService extends Service {
     }
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService prefetchExecutor = Executors.newSingleThreadExecutor();
     private MediaPlayer mediaPlayer;
     private MediaPlayer nextMediaPlayer;
     private boolean nextPlayerPrepared = false;
@@ -372,6 +379,7 @@ public class QuranAudioService extends Service {
         }
         latestStateJson = "{\"active\":false,\"isPlaying\":false}";
         emitState();
+        prefetchExecutor.shutdownNow();
         super.onDestroy();
     }
 
@@ -574,6 +582,40 @@ public class QuranAudioService extends Service {
 
         for (int i = 0; i < playlist.size(); i++) {
             if (playlist.get(i).ayahNumber == ayahNumber) {
+                if (nextPlayerPrepared && nextMediaPlayer != null && nextPreparedIndex == i && offsetMs <= 0L) {
+                    MediaPlayer old = mediaPlayer;
+                    MediaPlayer promoted = nextMediaPlayer;
+                    nextMediaPlayer = null;
+                    nextPlayerPrepared = false;
+                    nextPreparedIndex = -1;
+                    currentIndex = i;
+                    currentCandidateIdx = 0;
+                    candidateRetryCount = 0;
+                    pendingSeekMs = 0L;
+                    isPreparing = false;
+                    isPlaying = true;
+                    mediaPlayer = promoted;
+                    try {
+                        if (!promoted.isPlaying()) {
+                            promoted.start();
+                        }
+                        currentDurationMs = Math.max(0, promoted.getDuration());
+                        cachedPositionMs = promoted.getCurrentPosition();
+                    } catch (Exception ignored) {
+                        playCurrentAyahIndex();
+                        return;
+                    }
+                    attachAyahCompletionAndError(promoted, loadToken);
+                    if (old != null) {
+                        final MediaPlayer toRelease = old;
+                        mainHandler.post(() -> {
+                            try { toRelease.reset(); toRelease.release(); } catch (Exception ignored) {}
+                        });
+                    }
+                    promoteForegroundAndUpdateUI();
+                    preloadNextAyah(loadToken);
+                    return;
+                }
                 currentIndex = i;
                 currentCandidateIdx = 0;
                 candidateRetryCount = 0;
@@ -742,11 +784,17 @@ public class QuranAudioService extends Service {
 
         final int token = ++loadToken;
         File localAyahFile = getLocalAyahFile(this, surahNumber, item.ayahNumber, reciterKey);
+        File streamCacheFile = getStreamCacheFile(surahNumber, item.ayahNumber, reciterKey);
         final boolean useLocalAyah =
-            currentCandidateIdx == 0 && localAyahFile.exists() && localAyahFile.length() > 1_000L;
-        final String targetUrl = useLocalAyah
+            currentCandidateIdx == 0 && (
+                (localAyahFile.exists() && localAyahFile.length() > 1_000L) ||
+                (streamCacheFile.exists() && streamCacheFile.length() > 1_000L)
+            );
+        final String targetUrl = (currentCandidateIdx == 0 && localAyahFile.exists() && localAyahFile.length() > 1_000L)
             ? localAyahFile.getAbsolutePath()
-            : item.urls.get(currentCandidateIdx);
+            : ((currentCandidateIdx == 0 && streamCacheFile.exists() && streamCacheFile.length() > 1_000L)
+                ? streamCacheFile.getAbsolutePath()
+                : item.urls.get(currentCandidateIdx));
 
         mainHandler.removeCallbacks(ayahTrackerTick);
         cancelPrepareTimeout();
@@ -833,7 +881,10 @@ public class QuranAudioService extends Service {
                 }
                 attachAyahCompletionAndError(promoted, token);
                 if (old != null) {
-                    try { old.reset(); old.release(); } catch (Exception ignored) {}
+                    final MediaPlayer toRelease = old;
+                    mainHandler.post(() -> {
+                        try { toRelease.reset(); toRelease.release(); } catch (Exception ignored) {}
+                    });
                 }
                 promoteForegroundAndUpdateUI();
                 preloadNextAyah(token);
@@ -868,12 +919,32 @@ public class QuranAudioService extends Service {
         });
     }
 
-    private void preloadNextAyah(final int token) {
+    private File getStreamCacheDir() {
+        File dir = new File(getCacheDir(), "quran_stream_next");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private File getStreamCacheFile(int sNum, int aNum, String rKey) {
+        return new File(getStreamCacheDir(), sanitizeReciterKey(rKey) + "_" + sNum + "_" + aNum + ".mp3");
+    }
+
+    private void pruneStreamCacheExcept(File keepA, File keepB) {
+        try {
+            File[] files = getStreamCacheDir().listFiles();
+            if (files == null || files.length <= 4) return;
+            for (File f : files) {
+                if (f.equals(keepA) || f.equals(keepB)) continue;
+                f.delete();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void prepareNextPlayerWithSource(final int token, final int nextIdx, String nextSource) {
+        if (token != loadToken || mediaPlayer == null || currentIndex + 1 != nextIdx) return;
         releaseNextMediaPlayer();
-        final int nextIdx = currentIndex + 1;
-        if (nextIdx >= playlist.size() || mediaPlayer == null) return;
-        AyahItem nextItem = playlist.get(nextIdx);
-        if (nextItem.urls.isEmpty()) return;
         try {
             final MediaPlayer nmp = new MediaPlayer();
             nmp.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
@@ -883,10 +954,6 @@ public class QuranAudioService extends Service {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .build()
             );
-            File nextLocal = getLocalAyahFile(this, surahNumber, nextItem.ayahNumber, reciterKey);
-            String nextSource = (nextLocal.exists() && nextLocal.length() > 1_000L)
-                ? nextLocal.getAbsolutePath()
-                : nextItem.urls.get(0);
             nmp.setDataSource(nextSource);
             nmp.setOnPreparedListener(prepared -> {
                 if (token != loadToken || mediaPlayer == null || nextMediaPlayer != prepared) {
@@ -910,6 +977,74 @@ public class QuranAudioService extends Service {
         } catch (Exception ignored) {
             releaseNextMediaPlayer();
         }
+    }
+
+    private void preloadNextAyah(final int token) {
+        releaseNextMediaPlayer();
+        final int nextIdx = currentIndex + 1;
+        if (nextIdx >= playlist.size() || mediaPlayer == null) return;
+        final AyahItem nextItem = playlist.get(nextIdx);
+        if (nextItem.urls.isEmpty()) return;
+
+        final int sNum = surahNumber;
+        final String rKey = reciterKey;
+        final File nextLocal = getLocalAyahFile(this, sNum, nextItem.ayahNumber, rKey);
+        if (nextLocal.exists() && nextLocal.length() > 1_000L) {
+            prepareNextPlayerWithSource(token, nextIdx, nextLocal.getAbsolutePath());
+            return;
+        }
+
+        final File cacheFile = getStreamCacheFile(sNum, nextItem.ayahNumber, rKey);
+        final File curCacheFile = (currentIndex >= 0 && currentIndex < playlist.size())
+            ? getStreamCacheFile(sNum, playlist.get(currentIndex).ayahNumber, rKey)
+            : null;
+        if (cacheFile.exists() && cacheFile.length() > 1_000L) {
+            prepareNextPlayerWithSource(token, nextIdx, cacheFile.getAbsolutePath());
+            return;
+        }
+
+        final List<String> candidates = new ArrayList<>(nextItem.urls);
+        prefetchExecutor.execute(() -> {
+            if (token != loadToken) return;
+            pruneStreamCacheExcept(cacheFile, curCacheFile);
+            File tmp = new File(getStreamCacheDir(), cacheFile.getName() + ".tmp");
+            boolean downloaded = false;
+            for (String candUrl : candidates) {
+                if (token != loadToken) break;
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(candUrl).openConnection();
+                    conn.setConnectTimeout(6000);
+                    conn.setReadTimeout(8000);
+                    conn.setInstanceFollowRedirects(true);
+                    if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) continue;
+                    try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        long total = 0;
+                        while ((n = in.read(buf)) != -1) {
+                            if (token != loadToken) break;
+                            out.write(buf, 0, n);
+                            total += n;
+                        }
+                        out.flush();
+                        if (token == loadToken && total > 1_000L && tmp.renameTo(cacheFile)) {
+                            downloaded = true;
+                            break;
+                        }
+                    }
+                } catch (Exception ignored) {
+                    if (tmp.exists()) tmp.delete();
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+            if (tmp.exists() && !downloaded) tmp.delete();
+            if (downloaded && token == loadToken) {
+                final String localPath = cacheFile.getAbsolutePath();
+                mainHandler.post(() -> prepareNextPlayerWithSource(token, nextIdx, localPath));
+            }
+        });
     }
 
     private void schedulePrepareTimeout(final int token, final boolean fullMode) {

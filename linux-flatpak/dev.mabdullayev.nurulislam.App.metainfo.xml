@@ -58,6 +58,11 @@
   </provides>
 
   <releases>
+    <release version="1.8.90" date="2026-12-02">
+      <description>
+        <p>Renamed Yodlash Ustazi to Yodlash Ustozi, added 5 selectable acoustic Tasbeh bead tap sounds, connected the Settings rating prompt directly to Google Play Store ratings, and cached upcoming Quran Ayahs locally and in memory for smooth gapless transitions.</p>
+      </description>
+    </release>
     <release version="1.8.89" date="2026-12-01">
       <description>
         <p>Added dedicated responsive tablet portrait and landscape touch layouts (keeping tablets in touch navigation rather than switching to the laptop sidebar), fixed Android 15+ status bar scrim tinting, and hardened Yasser Ad-Dussary per-ayah playback transitions and word highlight synchronization.</p>

@@ -82,6 +82,27 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
     private volatile int playStoreAvailableVersionCode = 0;
     private volatile boolean playStoreCheckCompleted = false;
 
+    private void openPlayStoreListing() {
+        try {
+            Intent marketIntent = new Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("market://details?id=" + getPackageName())
+            );
+            marketIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(marketIntent);
+        } catch (Exception e) {
+            try {
+                Intent webIntent = new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=" + getPackageName())
+                );
+                webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(webIntent);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private void refreshPlayStoreUpdateState() {
         if (BuildConfig.ALLOW_DIRECT_OTA) return;
         try {
@@ -654,14 +675,23 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                 try {
                     ReviewManager manager = ReviewManagerFactory.create(MainActivity.this);
                     manager.requestReviewFlow().addOnCompleteListener(task -> {
-                        if (task.isSuccessful()) {
+                        if (task.isSuccessful() && task.getResult() != null) {
                             ReviewInfo reviewInfo = task.getResult();
-                            manager.launchReviewFlow(MainActivity.this, reviewInfo);
+                            manager.launchReviewFlow(MainActivity.this, reviewInfo)
+                                .addOnFailureListener(err -> openPlayStoreListing());
+                        } else {
+                            openPlayStoreListing();
                         }
                     });
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    openPlayStoreListing();
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void openPlayStorePage() {
+            runOnUiThread(MainActivity.this::openPlayStoreListing);
         }
 
         @JavascriptInterface
@@ -803,27 +833,6 @@ public class MainActivity extends BridgeActivity implements SensorEventListener 
                     openPlayStoreListing();
                 }
             });
-        }
-
-        private void openPlayStoreListing() {
-            try {
-                Intent marketIntent = new Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("market://details?id=" + getPackageName())
-                );
-                marketIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(marketIntent);
-            } catch (Exception e) {
-                try {
-                    Intent webIntent = new Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://play.google.com/store/apps/details?id=" + getPackageName())
-                    );
-                    webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(webIntent);
-                } catch (Exception ignored) {
-                }
-            }
         }
 
         @JavascriptInterface

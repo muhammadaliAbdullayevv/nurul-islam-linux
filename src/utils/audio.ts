@@ -1,6 +1,64 @@
-// Synthesized acoustic feedback for Tasbih click and completion chime
+import { AppLanguage } from '../types';
+
+export type TasbihSoundPreset = 'wood' | 'stone' | 'pearl' | 'mechanical' | 'crystal';
+
+export interface TasbihSoundOption {
+  id: TasbihSoundPreset;
+  labels: Record<AppLanguage, string>;
+}
+
+export const TASBIH_SOUND_OPTIONS: TasbihSoundOption[] = [
+  {
+    id: 'wood',
+    labels: {
+      uz_lat: "Yog'och munchoq",
+      uz_cyr: 'Ёғоч мунчоқ',
+      en: 'Wood Bead',
+      ru: 'Деревянные чётки',
+    },
+  },
+  {
+    id: 'stone',
+    labels: {
+      uz_lat: 'Tosh / Aqiq',
+      uz_cyr: 'Тош / Ақиқ',
+      en: 'Stone / Agate',
+      ru: 'Камень / Агат',
+    },
+  },
+  {
+    id: 'pearl',
+    labels: {
+      uz_lat: 'Mayin sadaf',
+      uz_cyr: 'Майин садаф',
+      en: 'Soft Pearl',
+      ru: 'Мягкий жемчуг',
+    },
+  },
+  {
+    id: 'mechanical',
+    labels: {
+      uz_lat: 'Mexanik tugma',
+      uz_cyr: 'Механик тугма',
+      en: 'Mechanical Click',
+      ru: 'Механический клик',
+    },
+  },
+  {
+    id: 'crystal',
+    labels: {
+      uz_lat: 'Billur tovush',
+      uz_cyr: 'Биллур товуш',
+      en: 'Soft Crystal',
+      ru: 'Лёгкий хрусталь',
+    },
+  },
+];
+
+// Synthesized acoustic feedback for Tasbih bead taps and completion chime
 class SoundSynthesizer {
   private ctx: AudioContext | null = null;
+  private noiseBuf: AudioBuffer | null = null;
 
   private initCtx() {
     if (!this.ctx) {
@@ -14,23 +72,118 @@ class SoundSynthesizer {
     }
   }
 
-  playClick() {
+  private playFilteredTapNoise(freqHz: number, q: number, durSec: number, gainLevel: number) {
+    if (!this.ctx) return;
+    if (!this.noiseBuf) {
+      const len = Math.max(1, Math.floor(this.ctx.sampleRate * 0.05));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        ch[i] = Math.random() * 2 - 1;
+      }
+      this.noiseBuf = buf;
+    }
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(freqHz, now);
+    filter.Q.setValueAtTime(q, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(gainLevel, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durSec);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + durSec);
+  }
+
+  playClick(preset: TasbihSoundPreset = 'wood') {
     try {
       this.initCtx();
       if (!this.ctx) return;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(480, this.ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(120, this.ctx.currentTime + 0.05);
+      const now = this.ctx.currentTime;
 
-      gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.05);
+      if (preset === 'wood') {
+        this.playFilteredTapNoise(1250, 2.2, 0.014, 0.24);
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.036);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.04);
+        return;
+      }
 
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.05);
+      if (preset === 'stone') {
+        this.playFilteredTapNoise(2600, 3.0, 0.01, 0.22);
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(980, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.025);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.03);
+        return;
+      }
+
+      if (preset === 'pearl') {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(215, now);
+        osc.frequency.exponentialRampToValueAtTime(92, now + 0.042);
+        gain.gain.setValueAtTime(0.13, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.044);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.046);
+        return;
+      }
+
+      if (preset === 'mechanical') {
+        this.playFilteredTapNoise(3200, 1.8, 0.012, 0.3);
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1450, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.016);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.02);
+        return;
+      }
+
+      // 'crystal'
+      const notes = [1120, 1680];
+      notes.forEach((freq, idx) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(idx === 0 ? 0.1 : 0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.065);
+      });
     } catch {
       // AudioContext unavailable or blocked
     }
